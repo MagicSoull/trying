@@ -77,6 +77,7 @@ export type Data = {
   email?: string;
   map_url?: string;
   map_widget?: string;
+  social_links?: string[];
   hours?: string;
   phone: string;
 };

@@ -1,5 +1,6 @@
 import { icons } from "./icons";
 import { normalizePhone } from "./phone";
+import { socialUrl } from "./social";
 import { mapSettings } from "./maps";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -410,11 +411,16 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
           .trim()
           .max(254)
           .pipe(z.email().or(z.literal(""))),
+        social_links: z.array(
+          z.string().trim().max(1500)
+            .refine((value) => !!socialUrl(value), "Укажите ссылку с https://")
+            .transform((value) => socialUrl(value)!),
+        ).max(12).default([]),
       })
       .parse(b);
     const map = await mapSettings(p.map_url);
     await q(
-      s`insert into contacts(address,phone,email,map_url,map_widget) values(${p.address},${p.phone},${p.email},${map.url},${map.widget}) on conflict(singleton) do update set address=excluded.address,phone=excluded.phone,email=excluded.email,map_url=excluded.map_url,map_widget=excluded.map_widget`,
+      s`insert into contacts(address,phone,email,map_url,map_widget,social_links) values(${p.address},${p.phone},${p.email},${map.url},${map.widget},${JSON.stringify([...new Set(p.social_links)])}::jsonb) on conflict(singleton) do update set address=excluded.address,phone=excluded.phone,email=excluded.email,map_url=excluded.map_url,map_widget=excluded.map_widget,social_links=excluded.social_links`,
     );
     return;
   }

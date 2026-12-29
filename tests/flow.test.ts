@@ -1,6 +1,7 @@
 import { salonHours } from "../src/hours";
 import { mapSettings } from "../src/maps";
 import { normalizePhone, formatPhone } from "../src/phone";
+import { socialUrl } from "../src/social";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -10,6 +11,11 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "@playwright/test";
 import { hash, token, id } from "../src/db";
+test("Ссылки на соцсети", () => {
+  assert.equal(socialUrl(" https://t.me/cosmanailart "), "https://t.me/cosmanailart");
+  for (const url of ["javascript:alert(1)", "http://example.org", "https://user:pass@example.org", "not a url"])
+    assert.equal(socialUrl(url), null);
+});
 test("Телефоны и целые числа", () => {
   assert.equal(normalizePhone("8 (495) 123-45-67"), "+74951234567");
   assert.equal(normalizePhone("+7 999 123 45 67"), "+79991234567");
@@ -67,6 +73,8 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/007.sql",
     "scripts/008.sql",
     "scripts/009.sql",
+    "scripts/010.sql",
+    "scripts/011.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -149,6 +157,19 @@ test("Вход, расписание, права и запись", async (t) => 
     403,
   );
   assert.equal((await post("offer", p)).status, 403);
+  const contacts = {
+    address: "Уфа",
+    phone: "",
+    email: "",
+    map_url: "",
+    social_links: ["https://t.me/cosmanailart", "https://vk.com/club59567878"],
+  };
+  assert.equal((await post("contacts", contacts)).status, 403);
+  assert.equal((await post("contacts", { ...contacts, social_links: ["javascript:alert(1)"] }, admin)).status, 400);
+  assert.equal((await post("contacts", contacts, admin)).status, 200);
+  assert.deepEqual((await db.query("select social_links from contacts")).rows, [
+    { social_links: contacts.social_links },
+  ]);
   assert.equal((await post("slots", { oid: "1 OR true", date })).status, 400);
   assert.equal(
     (await fetch(origin + "/api?telegram", { method: "POST" })).status,

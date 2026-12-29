@@ -11,6 +11,7 @@ import {
   Mail,
   MapPin,
   Clock3,
+  Link2,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -94,6 +95,17 @@ function Contacts({ d }: { d: Data }) {
           </div>
         </div>
       )}
+      {!!d.social_links?.length && (
+        <div>
+          <Link2 />
+          <div className="socialLinks">
+            <b>Социальные сети</b>
+            {d.social_links.map((url) => (
+              <a key={url} href={url} target="_blank" rel="noopener noreferrer">{url}</a>
+            ))}
+          </div>
+        </div>
+      )}
       <div>
         <Clock3 />
         <div>
@@ -104,6 +116,22 @@ function Contacts({ d }: { d: Data }) {
         </div>
       </div>
     </article>
+  );
+}
+function HeroVisual({ src }: { src: string }) {
+  const [orientation, setOrientation] = useState<"portrait" | "landscape">("portrait");
+  return (
+    <div className="heroVisual" data-orientation={orientation}>
+      <img
+        src={src}
+        alt=""
+        fetchPriority="high"
+        onLoad={(e) => {
+          const image = e.currentTarget;
+          setOrientation(image.naturalHeight > image.naturalWidth ? "portrait" : "landscape");
+        }}
+      />
+    </div>
   );
 }
 export default function Studio({ data: d }: { data: Data }) {
@@ -177,16 +205,8 @@ export default function Studio({ data: d }: { data: Data }) {
       </header>
       <main className="wrap">
         {home && (
-          <section
-            className="hero"
-            style={
-              d.branding.hero_image
-                ? ({
-                    "--hero-image": `url(${JSON.stringify(mediaUrl(d.media, d.branding.hero_image))})`,
-                  } as React.CSSProperties)
-                : undefined
-            }
-          >
+          <section className="hero">
+            <div className="heroCopy">
             <h1>
               {d.branding.hero_title}
               {d.branding.hero_accent && (
@@ -206,6 +226,11 @@ export default function Studio({ data: d }: { data: Data }) {
                 Наши мастера <ArrowUpRight size={19} />
               </Link>
             </div>
+            </div>
+            <HeroVisual
+              key={d.branding.hero_image || "default"}
+              src={d.branding.hero_image ? mediaUrl(d.media, d.branding.hero_image) : "/hero.png"}
+            />
           </section>
         )}
         {(home || p === "masters" || one) && (!home || masters.length > 0) && (

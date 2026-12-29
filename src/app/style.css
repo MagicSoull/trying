@@ -141,13 +141,41 @@ main.wrap:has(.hero) {
   padding-top: 0;
 }
 .hero {
-  background:
-    linear-gradient(90deg, #eaf3ff 24%, #eaf3ffef 34%, #eaf3ff00 60%),
-    var(--hero-image, url("/hero.png")) right center/auto 109% no-repeat,
-    #eaf3ff;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  background: #eaf3ff;
   border-radius: 32px;
-  padding: clamp(52px, 6vw, 90px) 5.6%;
+  padding: clamp(24px, 3.5vw, 56px) 5.6%;
   overflow: hidden;
+}
+.heroCopy {
+  min-width: 0;
+  padding-block: 12px;
+}
+.hero h1 {
+  font-size: clamp(44px, 5.5vw, 84px);
+  overflow-wrap: anywhere;
+}
+.heroVisual {
+  min-width: 0;
+  height: clamp(300px, 34vw, 490px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #d5e5fa, #c2d8f3);
+}
+.heroVisual img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.heroVisual[data-orientation="landscape"] img {
+  object-fit: cover;
 }
 .eyebrow {
   display: flex;
@@ -189,7 +217,7 @@ p {
 .hero p {
   white-space: pre-line;
   font-size: 18px;
-  max-width: min(410px, 44%);
+  max-width: 410px;
   color: #384f6a;
 }
 .hero .row {
@@ -258,6 +286,38 @@ footer {
 }
 .contacts a {
   color: var(--blue);
+}
+.socialFields {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line, #d5e0ed);
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 0;
+}
+.socialFields legend {
+  padding: 0 6px;
+  font-weight: 650;
+}
+.socialField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.socialField input {
+  flex: 1;
+  min-width: 0;
+}
+.socialField button {
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+.socialFields .btn {
+  justify-self: start;
+}
+.socialLinks {
+  min-width: 0;
 }
 .invitation {
   background: var(--pale);
@@ -382,14 +442,6 @@ main.desk {
   nav {
     gap: 16px;
   }
-  .hero {
-    background-position:
-      0,
-      35% center;
-  }
-  .hero .textlink {
-    display: none;
-  }
   .hero p {
     font-size: 16px;
   }
@@ -419,11 +471,6 @@ main.desk {
   .cards {
     grid-template-columns: 1fr;
   }
-  .hero {
-    background-position:
-      0,
-      25% center;
-  }
   .service {
     padding: 20px;
   }
@@ -448,13 +495,23 @@ main.desk {
     gap: 10px;
   }
   .hero {
-    padding: 32px 22px clamp(245px, 68vw, 440px);
-    background:
-      linear-gradient(#eaf3ff 0%, #eaf3ff00 33%) bottom center/100% 69vw
-        no-repeat,
-      var(--hero-image, url("/hero.png")) center bottom/112% auto no-repeat,
-      #eaf3ff;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px;
     border-radius: 22px;
+  }
+  .heroCopy {
+    padding: 0;
+  }
+  .hero h1 {
+    font-size: clamp(40px, 11vw, 60px);
+  }
+  .heroVisual {
+    height: clamp(190px, 56vw, 350px);
+    border-radius: 16px;
+  }
+  .heroVisual[data-orientation="portrait"] {
+    height: clamp(290px, 95vw, 440px);
   }
   .hero p {
     max-width: 100%;

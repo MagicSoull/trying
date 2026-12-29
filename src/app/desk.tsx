@@ -3,7 +3,7 @@ import { PhoneInput, IntegerInput, DigitsInput } from "./inputs";
 import { TelegramSetup } from "./telegram-settings";
 import { IconPicker, Portfolio, Rubles } from "./catalog";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarClock } from "lucide-react";
+import { Bell, CalendarClock, Plus, X } from "lucide-react";
 import { useState, FormEvent } from "react";
 import { Theme, presetGpnDefault } from "@consta/uikit/Theme";
 import { Badge } from "@consta/uikit/Badge";
@@ -46,6 +46,7 @@ export default function Desk({ data: d }: { data: Data }) {
       : clock(h?.opens ?? m.opens) + " – " + clock(h?.closes ?? m.closes);
   }
   const [tab, T] = useState(0),
+    [socialLinks, setSocialLinks] = useState<string[]>(d.social_links || []),
     [date, D] = useState(dateOf(new Date(), d.zone)),
     [span, S] = useState(1),
     [move, M] = useState<Visit>(),
@@ -875,7 +876,9 @@ export default function Desk({ data: d }: { data: Data }) {
         {tab === 7 && u.admin && (
           <div className="grid2">
             <article>
-              <form className="stack" onSubmit={submit("contacts")}>
+              <form className="stack" onSubmit={submit("contacts", {
+                social_links: socialLinks.map((link) => link.trim()).filter(Boolean),
+              })}>
                 <h3>Контакты студии</h3>
                 <label>
                   Адрес
@@ -908,6 +911,34 @@ export default function Desk({ data: d }: { data: Data }) {
                     defaultValue={d.email}
                   />
                 </label>
+                <fieldset className="socialFields">
+                  <legend>Социальные сети</legend>
+                  {socialLinks.map((link, index) => (
+                    <div className="socialField" key={index}>
+                      <input
+                        aria-label={"Ссылка на соцсеть " + (index + 1)}
+                        type="url"
+                        pattern="https://.+"
+                        maxLength={1500}
+                        placeholder="https://t.me/..."
+                        value={link}
+                        onChange={(e) => setSocialLinks((items) =>
+                          items.map((item, i) => i === index ? e.target.value : item))}
+                      />
+                      <button
+                        type="button"
+                        aria-label={"Удалить ссылку " + (index + 1)}
+                        onClick={() => setSocialLinks((items) => items.filter((_, i) => i !== index))}
+                      ><X size={18} /></button>
+                    </div>
+                  ))}
+                  <button
+                    className="btn soft"
+                    type="button"
+                    disabled={socialLinks.length >= 12}
+                    onClick={() => setSocialLinks((items) => [...items, ""])}
+                  ><Plus size={18} /> Добавить ссылку</button>
+                </fieldset>
                 {save}
               </form>
             </article>

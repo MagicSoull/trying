@@ -122,7 +122,7 @@ export default async function Page({ params }: Props) {
     s`select name,logo,hero_title,hero_accent,hero_text,hero_image from branding`,
   );
   const [contact] = await execute(
-    s`select address,phone,email,map_url,map_widget from contacts`,
+    s`select address,phone,email,map_url,map_widget,social_links from contacts`,
   );
   const exceptions = ["contacts", "booking", "admin"].includes(page)
     ? await execute(
@@ -175,6 +175,7 @@ export default async function Page({ params }: Props) {
         ? "/api/media/"
         : process.env.MEDIA_URL || "",
       map_url: contact?.map_url || "",
+      social_links: Array.isArray(contact?.social_links) ? contact.social_links as string[] : [],
       map_widget: contact?.map_widget || "",
       address: contact?.address ?? process.env.ADDRESS,
       phone: contact?.phone ?? process.env.PHONE,
