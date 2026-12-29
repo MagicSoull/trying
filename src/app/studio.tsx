@@ -147,9 +147,12 @@ export default function Studio({ data: d }: { data: Data }) {
   const works = d.works.filter((w) => !one || w.mid === id);
   const masters = d.masters.filter((m) => !one || m.id === id);
   const list = d.offers.filter((o) => !one || o.mid === id);
+  const activeMasters = d.masters.filter((m) => m.active);
+  const singleMaster = activeMasters.length === 1 ? activeMasters[0] : null;
   const links = nav.map(([url, label]) => (
-    <Link key={url} className={url === p ? "blue" : ""} href={"/" + url}>
-      {label}
+    <Link key={url} className={url === p || (url === "masters" && one) ? "blue" : ""}
+      href={url === "masters" && singleMaster ? "/masters/" + singleMaster.id : "/" + url}>
+      {singleMaster && url === "masters" ? "Обо мне" : singleMaster && url === "services" ? "Мои услуги" : label}
     </Link>
   ));
   const [tab, setTab] = useState(0);
@@ -222,8 +225,8 @@ export default function Studio({ data: d }: { data: Data }) {
                 <CalendarDays size={20} />
                 Записаться онлайн
               </Link>
-              <Link className="textlink" href="/masters">
-                Наши мастера <ArrowUpRight size={19} />
+              <Link className="textlink" href={singleMaster ? "/masters/" + singleMaster.id : "/masters"}>
+                {singleMaster ? "Узнать обо мне" : "Наши мастера"} <ArrowUpRight size={19} />
               </Link>
             </div>
             </div>
@@ -235,7 +238,7 @@ export default function Studio({ data: d }: { data: Data }) {
         )}
         {(home || p === "masters" || one) && (!home || masters.length > 0) && (
           <section className={home ? "team" : ""}>
-            {!one && <h2>Наши мастера</h2>}
+            <h2>{singleMaster ? "Обо мне" : one ? "О мастере" : "Наши мастера"}</h2>
             <div className={one ? "" : "grid2"}>
               {masters.map((m) => (
                 <article key={m.id} className="person professional">
@@ -259,7 +262,7 @@ export default function Studio({ data: d }: { data: Data }) {
                       <Book href={"/booking?m=" + m.id} />
                     ) : (
                       <Link className="textlink blue" href={"/masters/" + m.id}>
-                        О мастере <ArrowUpRight size={18} />
+                        {singleMaster ? "Узнать обо мне" : "О мастере"} <ArrowUpRight size={18} />
                       </Link>
                     )}
                   </div>
@@ -274,7 +277,7 @@ export default function Studio({ data: d }: { data: Data }) {
         {(home || p === "services" || one) && (
           <section>
             <div className="bar">
-              <h2>{home ? "Наши услуги" : "Услуги и цены"}</h2>
+              <h2>{home ? singleMaster ? "Мои услуги" : "Наши услуги" : singleMaster && !one ? "Мои услуги и цены" : "Услуги и цены"}</h2>
               {home && (
                 <Link href="/services" className="textlink blue">
                   Все услуги <ArrowUpRight size={20} />
@@ -462,7 +465,7 @@ export default function Studio({ data: d }: { data: Data }) {
               <Contacts d={d} />
               <article className="invitation">
                 <h3>Запланируйте визит</h3>
-                <p>Выберите услугу, мастера и свободное время.</p>
+                <p>{singleMaster ? "Выберите услугу и свободное время." : "Выберите услугу, мастера и свободное время."}</p>
                 <Book label="Выбрать время" />
               </article>
             </div>
@@ -492,10 +495,10 @@ export default function Studio({ data: d }: { data: Data }) {
       <footer>
         <div className="wrap bar">
           <Logo d={d} />
-          <p>
-            {d.address} {d.phone}
-          </p>
-          <Link href="/contacts">Контакты</Link>
+          {p !== "contacts" && <>
+            <p>{d.address} {d.phone}</p>
+            <Link href="/contacts">Контакты</Link>
+          </>}
         </div>
       </footer>
     </>

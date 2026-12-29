@@ -4,6 +4,7 @@ import { TelegramSetup } from "./telegram-settings";
 import { WindowEditor } from "./window-editor";
 import { IconPicker, Portfolio, Rubles } from "./catalog";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Bell, CalendarClock, Plus, X } from "lucide-react";
 import { useState, FormEvent } from "react";
 import { Theme, presetGpnDefault } from "@consta/uikit/Theme";
@@ -75,7 +76,10 @@ export default function Desk({ data: d }: { data: Data }) {
     E("");
     try {
       await api(a, b);
-      if (a === "logout") location.reload();
+      if (a === "logout") {
+        router.replace("/");
+        router.refresh();
+      }
       else {
         router.refresh();
         B(false);
@@ -115,9 +119,12 @@ export default function Desk({ data: d }: { data: Data }) {
       <main className="wrap desk">
         <div className="bar">
           <h3>
-            {d.branding.name} / {u.name}
+            <Link href="/" className="blue">{d.branding.name} / {u.name}</Link>
           </h3>
-          <button onClick={() => send("logout")}>Выйти</button>
+          <div className="row">
+            <Link href="/" className="btn small soft">На сайт</Link>
+            <button onClick={() => send("logout")}>Выйти из аккаунта</button>
+          </div>
         </div>
         <div className="row">
           {tabs.slice(0, u.admin ? tabs.length : 4).map((t, i) => (
