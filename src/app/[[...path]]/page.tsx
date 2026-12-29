@@ -70,7 +70,7 @@ export default async function Page({ params }: Props) {
   const full = admin && u?.role === "admin";
   const execute = process.env.DATABASE_URL ? run : async () => [];
   const masters = await execute(
-    s`select id,name,bio,photo,opens,closes,days,active,pause_start,pause_end from masters where active or ${!!full} order by id`,
+    s`select id,name,bio,photo,opens,closes,days,active,window_mode,pause_start,pause_end from masters where active or ${!!full} order by id`,
   );
   const offers = await execute(
     s`select o.* from offers o left join masters m on m.id=o.mid where o.active and m.active or ${!!full} order by o.id`,
@@ -106,6 +106,11 @@ export default async function Page({ params }: Props) {
           s`select mid,day::text as "day",opens,closes,offday from shifts where ${!!full} or mid=${u.mid}`,
         )
       : [];
+  const windows = admin && u
+    ? await run(
+        s`select mid,day::text as "day",array_agg(minute order by minute) times from booking_windows where ${!!full} or mid=${u.mid} group by mid,day order by day`,
+      )
+    : [];
   const [policy] = await execute(
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
@@ -158,6 +163,7 @@ export default async function Page({ params }: Props) {
       now: Number(policy?.millis ?? 0),
       policy,
       shifts,
+      windows,
       masters,
       offers,
       works,

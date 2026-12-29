@@ -77,12 +77,17 @@ const name = z.string().trim().min(1).max(70);
 const day = z.iso.date();
 const minute = numeric.pipe(z.number().int().min(0).max(1439).multipleOf(15));
 export const slot = z.object({ oid: id, date: day });
-export function available(oid: number, date: string, ignore = 0) {
+export function available(oid: number, date: string | SQL, ignore = 0) {
   return s`with times as (
 select m.id mid,m.name master_name,o.id oid,title,price,minutes,gap,x,
 (${date}::date+x*interval '1 minute') at time zone ${zone} t
-from offers o join masters m on o.mid=m.id left join shifts h on h.mid=m.id and h.day=${date}::date cross join policy p cross join lateral generate_series(coalesce(h.opens,m.opens),coalesce(h.closes,m.closes)-minutes-gap,15) x
-where exists(select from users where role='admin' and tg is not null) and o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and coalesce(not h.offday,extract(isodow from ${date}::date)=any(days)) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
+from offers o join masters m on o.mid=m.id left join shifts h on h.mid=m.id and h.day=${date}::date cross join policy p
+cross join lateral (
+  select generate_series(coalesce(h.opens,m.opens),coalesce(h.closes,m.closes)-minutes-gap,15) x where not m.window_mode
+  union all
+  select w.minute x from booking_windows w where m.window_mode and w.mid=m.id and w.day=${date}::date
+) slots
+where exists(select from users where role='admin' and tg is not null) and o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and (m.window_mode or coalesce(not h.offday,extract(isodow from ${date}::date)=any(days))) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
 select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.id<>${ignore} and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`;
 }
 const when = slot.extend({
@@ -213,6 +218,20 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     };
   }
   check(staff(u));
+  if (a === "windows") {
+    const p = z.object({
+      mid: id, date: day, enabled: z.boolean(),
+      times: z.array(minute).max(96),
+    }).parse(b);
+    scope(u, p.mid);
+    const [master] = await q(s`select id from masters where id=${p.mid} for update`);
+    check(master, "Мастер не найден", 404);
+    await q(s`update masters set window_mode=${p.enabled} where id=${p.mid}`);
+    await q(s`delete from booking_windows where mid=${p.mid} and day=${p.date}`);
+    for (const x of [...new Set(p.times)])
+      await q(s`insert into booking_windows(mid,day,minute) values(${p.mid},${p.date},${x})`);
+    return;
+  }
   if (a === "pause" || a === "unpause") {
     const mid = z.object({ mid: id }).parse(b).mid;
     scope(u, mid);

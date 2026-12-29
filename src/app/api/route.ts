@@ -145,8 +145,10 @@ export async function POST(req: NextRequest) {
       "Подождите минуту",
       429,
     );
-    if (a === "slots") {
-      const p = slot.parse(b);
+    if (a === "slots" || a === "days") {
+      const p = a === "slots" ? slot.parse(b) : z.object({
+        oid: id, date: z.iso.date().refine((value) => value.endsWith("-01")),
+      }).parse({ oid: b.oid, date: b.month });
       let ignore = 0;
       if (b.move) {
         const uid = await actor(run, sid);
@@ -157,6 +159,13 @@ export async function POST(req: NextRequest) {
         check(old);
         ignore = Number(old.id);
       }
+      if (a === "days")
+        return json((await run(
+          s`select to_char(d.day,'YYYY-MM-DD') as day
+          from generate_series(${p.date}::date,(${p.date}::date+interval '1 month'-interval '1 day')::date,interval '1 day') d(day)
+          where exists(select from (${available(p.oid, s`d.day`, ignore)}) slots)
+          order by d.day`,
+        )).map((row) => row.day));
       return json(
         (await run(available(p.oid, p.date, ignore))).map((t) => t.x),
       );

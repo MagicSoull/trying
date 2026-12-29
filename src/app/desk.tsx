@@ -1,6 +1,7 @@
 "use client";
 import { PhoneInput, IntegerInput, DigitsInput } from "./inputs";
 import { TelegramSetup } from "./telegram-settings";
+import { WindowEditor } from "./window-editor";
 import { IconPicker, Portfolio, Rubles } from "./catalog";
 import { useRouter } from "next/navigation";
 import { Bell, CalendarClock, Plus, X } from "lucide-react";
@@ -32,6 +33,7 @@ const tabs = [
   "Оформление",
   "Портфолио",
   "Telegram",
+  "Окна",
 ];
 export default function Desk({ data: d }: { data: Data }) {
   const u = d.user!,
@@ -715,6 +717,9 @@ export default function Desk({ data: d }: { data: Data }) {
             <h3>Telegram и администраторы</h3>
             <TelegramSetup settings={d.telegram} />
           </article>
+        )}
+        {tab === 11 && u.admin && (
+          <WindowEditor data={d} team={team} busy={busy} save={(p) => send("windows", p)} />
         )}
         {tab === 8 && u.admin && (
           <div className="grid2">

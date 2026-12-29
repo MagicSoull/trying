@@ -75,6 +75,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/009.sql",
     "scripts/010.sql",
     "scripts/011.sql",
+    "scripts/012.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -394,6 +395,14 @@ test("Вход, расписание, права и запись", async (t) => 
   const oid = (
     await db.query<{ id: number }>("select id from offers where mid=$1", [mid])
   ).rows[0].id;
+  const windows = {mid, date, enabled: true, times: [615, 765]};
+  assert.equal((await post("windows", windows)).status, 403);
+  assert.equal((await post("windows", windows, admin)).status, 200);
+  assert.deepEqual((await post("slots", {oid, date})).body, [615, 765]);
+  assert.deepEqual((await post("slots", {oid, date: later})).body, []);
+  const availableDays = await post("days", {oid, month: date.slice(0, 7) + "-01"});
+  assert.equal(availableDays.status, 200);
+  assert.ok(availableDays.body.includes(date));
   await db.query("insert into works(mid,key) values($1,'/studio0.webp')", [
     mid,
   ]);
