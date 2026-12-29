@@ -1,4 +1,5 @@
 import { salonHours } from "../src/hours";
+import { mapSettings } from "../src/maps";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -8,6 +9,13 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "@playwright/test";
 import { hash, token } from "../src/db";
+test("Ссылки на Яндекс Карты", async () => {
+  const map=await mapSettings("https://yandex.ru/maps/?ll=37.62%2C55.75");
+  assert.match(map.widget,/map-widget\/v1/);
+  assert.match((await mapSettings("https://yandex.ru/maps/org/salon/123456789/")).widget,/oid=123456789/);
+  await assert.rejects(mapSettings("https://yandex.ru.evil.example/maps/?ll=1,2"));
+  await assert.rejects(mapSettings("https://127.0.0.1/maps/?ll=1,2"));
+});
 test("Часы студии", () => {
   const m = {
     id: 1,
@@ -43,6 +51,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/006.sql",
     "scripts/007.sql",
     "scripts/008.sql",
+    "scripts/009.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -469,12 +478,21 @@ test("Вход, расписание, права и запись", async (t) => 
         .waitFor({ timeout: 4000 });
       await page.getByRole("button", { name: "Контакты", exact: true }).click();
       await page.getByLabel("Адрес").fill("Пример адреса");
+      await page
+        .getByLabel("Ссылка на Яндекс Карты")
+        .fill("https://yandex.ru/maps/?ll=37.62%2C55.75&z=16");
       await page.getByRole("button", { name: "Сохранить" }).click();
       await page
         .getByText("Сохранено", { exact: true })
         .waitFor({ timeout: 4000 });
       await page.goto(origin + "/contacts");
       assert.match(await page.locator("main").innerText(), /Пример адреса/);
+      assert.match(
+        (await page
+          .locator('iframe[title="Расположение на Яндекс Картах"]')
+          .getAttribute("src")) || "",
+        /map-widget\/v1/,
+      );
       await page.goto(origin + "/services");
       await page
         .locator(".service")

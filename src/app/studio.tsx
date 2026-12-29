@@ -439,6 +439,26 @@ export default function Studio({ data: d }: { data: Data }) {
                 <Book label="Выбрать время" />
               </article>
             </div>
+            {d.map_widget && (
+              <div className="mapPanel">
+                <iframe
+                  title="Расположение на Яндекс Картах"
+                  src={d.map_widget}
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+                {d.map_url && (
+                  <a
+                    className="textlink blue"
+                    href={d.map_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Открыть в Яндекс Картах <ArrowUpRight size={18} />
+                  </a>
+                )}
+              </div>
+            )}
           </section>
         )}
       </main>

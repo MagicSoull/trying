@@ -74,6 +74,8 @@ export type Data = {
   media: string;
   address: string;
   email?: string;
+  map_url?: string;
+  map_widget?: string;
   hours?: string;
   phone: string;
 };

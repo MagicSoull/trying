@@ -1,13 +1,18 @@
 import pg from "pg";
 import { open } from "./crypto.mjs";
 import { setTimeout as wait } from "node:timers/promises";
-export async function poll(child, fallback) {
+export async function poll(
+  child,
+  fallback,
+  { port = 3180, dbPort = 55493 } = {},
+) {
+  let connected = false;
   let offset = 0,
     previous = "";
   while (child.exitCode === null) {
     let bot = fallback;
     const db = new pg.Client({
-      connectionString: "postgres://postgres@127.0.0.1:55493/postgres",
+      connectionString: `postgres://postgres@127.0.0.1:${dbPort}/postgres`,
       connectionTimeoutMillis: 4000,
       query_timeout: 4000,
     });
@@ -30,6 +35,8 @@ export async function poll(child, fallback) {
       offset = 0;
       previous = bot.token;
     }
+    let stage = "getUpdates",
+      status = 0;
     try {
       const r = await fetch(
         "https://api.telegram.org/bot" + bot.token + "/getUpdates",
@@ -44,23 +51,34 @@ export async function poll(child, fallback) {
           signal: AbortSignal.timeout(15000),
         },
       );
+      status = r.status;
       if (!r.ok) throw Error();
+      if (!connected) {
+        console.log("Telegram polling подключён");
+        connected = true;
+      }
       const data = await r.json();
       for (const update of data.result || []) {
-        const response = await fetch("http://127.0.0.1:3180/api?telegram=1", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-telegram-bot-api-secret-token": bot.secret,
+        stage = "webhook";
+        const response = await fetch(
+          `http://127.0.0.1:${port}/api?telegram=1`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-telegram-bot-api-secret-token": bot.secret,
+            },
+            body: JSON.stringify(update),
+            redirect: "error",
           },
-          body: JSON.stringify(update),
-          redirect: "error",
-        });
+        );
+        status = response.status;
         if (!response.ok && response.status !== 502) throw Error();
         offset = update.update_id + 1;
       }
     } catch {
-      console.warn("Повтор подключения Telegram");
+      connected = false;
+      console.warn("Повтор подключения Telegram", stage, status);
       await wait(5000);
     }
   }

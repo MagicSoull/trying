@@ -893,6 +893,16 @@ export default function Desk({ data: d }: { data: Data }) {
                   />
                 </label>
                 <label>
+                  Ссылка на Яндекс Карты
+                  <input
+                    name="map_url"
+                    type="url"
+                    maxLength={1500}
+                    defaultValue={d.map_url}
+                    placeholder="https://yandex.ru/maps/..."
+                  />
+                </label>
+                <label>
                   Электронная почта
                   <input
                     type="email"

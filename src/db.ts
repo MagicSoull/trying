@@ -1,4 +1,5 @@
 import { icons } from "./icons";
+import { mapSettings } from "./maps";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { sql as s, SQL } from "drizzle-orm";
@@ -385,6 +386,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     const p = z
       .object({
         address: z.string().trim().max(250),
+        map_url: z.string().trim().max(1500).default(""),
         phone: z
           .string()
           .trim()
@@ -397,8 +399,9 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
           .pipe(z.email().or(z.literal(""))),
       })
       .parse(b);
+    const map = await mapSettings(p.map_url);
     await q(
-      s`insert into contacts(address,phone,email) values(${p.address},${p.phone},${p.email}) on conflict(singleton) do update set address=excluded.address,phone=excluded.phone,email=excluded.email`,
+      s`insert into contacts(address,phone,email,map_url,map_widget) values(${p.address},${p.phone},${p.email},${map.url},${map.widget}) on conflict(singleton) do update set address=excluded.address,phone=excluded.phone,email=excluded.email,map_url=excluded.map_url,map_widget=excluded.map_widget`,
     );
     return;
   }

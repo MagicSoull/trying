@@ -56,7 +56,19 @@ async function webhook(req: NextRequest) {
       ),
   );
   const { message: m, callback_query: c } = await req.json();
-  if (m?.chat?.type === "private" && m.text?.startsWith("/start ")) {
+  if (m?.chat?.type === "private" && m.text === "/start") {
+    const [admin] = await run(
+      s`select tg from admin_ids where tg=${String(m.chat.id)}`,
+    );
+    await telegram(bot, "sendMessage", {
+      chat_id: m.chat.id,
+      text:
+        "Откройте " +
+        (process.env.APP_URL || "") +
+        (admin ? "/admin" : "/profile") +
+        " и нажмите вход через Telegram. Для подтверждения используйте ссылку с сайта.",
+    });
+  } else if (m?.chat?.type === "private" && m.text?.startsWith("/start ")) {
     const key = m.text.slice(7);
     if (
       /^[a-f0-9]{64}$/.test(key) &&

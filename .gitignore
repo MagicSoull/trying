@@ -1,6 +1,8 @@
 .env*
 !.env.example
 .next/
+.next-recovery/
+.next-maps/
 node_modules/
 .vercel/
 coverage/

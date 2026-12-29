@@ -120,7 +120,9 @@ export default async function Page({ params }: Props) {
   const [branding] = await execute(
     s`select name,logo,hero_title,hero_accent,hero_text,hero_image from branding`,
   );
-  const [contact] = await execute(s`select address,phone,email from contacts`);
+  const [contact] = await execute(
+    s`select address,phone,email,map_url,map_widget from contacts`,
+  );
   const exceptions = ["contacts", "booking", "admin"].includes(page)
     ? await execute(
         s`select mid,day::text as "day",opens,closes,offday from shifts where day >= (now() at time zone ${zone})::date`,
@@ -166,6 +168,8 @@ export default async function Page({ params }: Props) {
       media: process.env.LOCAL_MEDIA_DIR
         ? "/api/media/"
         : process.env.MEDIA_URL || "",
+      map_url: contact?.map_url || "",
+      map_widget: contact?.map_widget || "",
       address: contact?.address ?? process.env.ADDRESS,
       phone: contact?.phone ?? process.env.PHONE,
       email: contact?.email ?? process.env.CONTACT_EMAIL,
