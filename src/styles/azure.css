@@ -1,0 +1,16 @@
+:root {
+  --azure-primary: #2463d4;
+  --azure-ink: #142d50;
+  --azure-selected: #eaf3ff;
+  --azure-surface: #fff;
+  --azure-background: #f7f9fc;
+  --azure-muted: #586980;
+  --azure-border: #e2e8f0;
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --shadow-card: 0 6px 24px rgb(20 45 80 / 7%);
+  --transition-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --transition-duration: 0ms; }
+}
