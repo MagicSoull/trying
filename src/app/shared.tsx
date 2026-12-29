@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "./inputs";
 import { useSearchParams } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { CalendarDays, ArrowRight, Send } from "lucide-react";
@@ -375,12 +376,7 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
                     placeholder="Имя клиента"
                     required
                   />
-                  <input
-                    name="phone"
-                    aria-label="Телефон"
-                    placeholder="Телефон"
-                    required
-                  />
+                  <PhoneInput name="phone" aria-label="Телефон" required />
                 </>
               )}
               {d.user ? (

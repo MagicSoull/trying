@@ -437,10 +437,7 @@ export default function Studio({ data: d }: { data: Data }) {
               <Contacts d={d} />
               <article className="invitation">
                 <h3>Запланируйте визит</h3>
-                <p>
-                  Выберите услугу, мастера и свободное время. Для подтверждения
-                  записи понадобится Telegram.
-                </p>
+                <p>Выберите услугу, мастера и свободное время.</p>
                 <Book label="Выбрать время" />
               </article>
             </div>

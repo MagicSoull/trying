@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput, IntegerInput, DigitsInput } from "./inputs";
 import { TelegramSetup } from "./telegram-settings";
 import { IconPicker, Portfolio, Rubles } from "./catalog";
 import { useRouter } from "next/navigation";
@@ -294,10 +295,9 @@ export default function Desk({ data: d }: { data: Data }) {
                 <form className="row" onSubmit={submit("policy")}>
                   <label>
                     Дней вперёд
-                    <input
-                      type="number"
-                      min="0"
-                      max="365"
+                    <IntegerInput
+                      min={0}
+                      max={365}
                       name="horizon"
                       defaultValue={d.policy.horizon}
                       required
@@ -573,7 +573,7 @@ export default function Desk({ data: d }: { data: Data }) {
                   />
                   {m && (
                     <>
-                      <input name="tg" placeholder="Новый Telegram ID" />
+                      <DigitsInput name="tg" placeholder="Новый Telegram ID" />
                     </>
                   )}
                   {save}
@@ -678,8 +678,9 @@ export default function Desk({ data: d }: { data: Data }) {
                 <Rubles value={o?.price} />
                 <label>
                   Минуты
-                  <input
-                    type="number"
+                  <IntegerInput
+                    min={1}
+                    max={720}
                     name="minutes"
                     defaultValue={o?.minutes || 60}
                     required
@@ -687,10 +688,11 @@ export default function Desk({ data: d }: { data: Data }) {
                 </label>
                 <label>
                   Запас, мин
-                  <input
-                    type="number"
+                  <IntegerInput
+                    min={0}
+                    max={1425}
                     name="gap"
-                    step="15"
+                    step={15}
                     defaultValue={o?.gap || 0}
                     required
                   />
@@ -885,12 +887,7 @@ export default function Desk({ data: d }: { data: Data }) {
                 </label>
                 <label>
                   Телефон
-                  <input
-                    type="tel"
-                    name="phone"
-                    maxLength={30}
-                    defaultValue={d.phone}
-                  />
+                  <PhoneInput name="phone" defaultValue={d.phone} />
                 </label>
                 <label>
                   Ссылка на Яндекс Карты

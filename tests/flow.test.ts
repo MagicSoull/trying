@@ -1,5 +1,6 @@
 import { salonHours } from "../src/hours";
 import { mapSettings } from "../src/maps";
+import { normalizePhone, formatPhone } from "../src/phone";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -8,7 +9,16 @@ import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "@playwright/test";
-import { hash, token } from "../src/db";
+import { hash, token, id } from "../src/db";
+test("Телефоны и целые числа", () => {
+  assert.equal(normalizePhone("8 (495) 123-45-67"), "+74951234567");
+  assert.equal(normalizePhone("+7 999 123 45 67"), "+79991234567");
+  assert.equal(formatPhone("74951234567"), "+7 (495) 123-45-67");
+  for (const n of ["123", "+1 999 123 45 67", "abc", "+7 000 123 45 67"])
+    assert.equal(normalizePhone(n), null);
+  for (const n of ["", "1e2", "1.5", "-1"])
+    assert.equal(id.safeParse(n).success, false);
+});
 test("Ссылки на Яндекс Карты", async () => {
   const map = await mapSettings("https://yandex.ru/maps/?ll=37.62%2C55.75");
   assert.match(map.widget, /map-widget\/v1/);

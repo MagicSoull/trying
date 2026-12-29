@@ -1,4 +1,5 @@
 import { icons } from "./icons";
+import { normalizePhone } from "./phone";
 import { mapSettings } from "./maps";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -56,10 +57,24 @@ export const staff = (u?: Actor) =>
 export function scope(u: Actor, mid: number) {
   check(u.role === "admin" || (u.role === "master" && u.mid === mid));
 }
-export const id = z.coerce.number().int().positive().max(2147483647);
+const numeric = z.union([
+  z.number(),
+  z.string().regex(/^\d+$/).transform(Number),
+]);
+const phone = z
+  .string()
+  .trim()
+  .refine(
+    (v) => !!normalizePhone(v),
+    "Введите московский городской номер или мобильный номер РФ",
+  )
+  .transform((v) => normalizePhone(v)!);
+const positive = (max: number) =>
+  numeric.pipe(z.number().int().positive().max(max));
+export const id = positive(2147483647);
 const name = z.string().trim().min(1).max(70);
 const day = z.iso.date();
-const minute = z.coerce.number().int().min(0).max(1439).multipleOf(15);
+const minute = numeric.pipe(z.number().int().min(0).max(1439).multipleOf(15));
 export const slot = z.object({ oid: id, date: day });
 export function available(oid: number, date: string, ignore = 0) {
   return s`with times as (
@@ -73,10 +88,7 @@ const when = slot.extend({
   x: minute,
   request: z.uuid(),
   guest: name.optional(),
-  phone: z
-    .string()
-    .regex(/^[+0-9 ()-]{6,24}$/)
-    .optional(),
+  phone: phone.optional(),
 });
 const alert = (mid: number, body: string) =>
   s`insert into alerts(mid,body) values(${mid},${body}) returning id`;
@@ -210,7 +222,12 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
       );
       return;
     }
-    const p = z.object({ x: minute, to: id.max(1440).multipleOf(15) }).parse(b);
+    const p = z
+      .object({
+        x: minute,
+        to: numeric.pipe(z.number().int().positive().max(1440).multipleOf(15)),
+      })
+      .parse(b);
     check(p.x < p.to, "Конец перерыва должен быть позже начала", 400);
     const [conflict] = await q(
       s`select start_at from visits where mid=${mid} and status in ('new','confirmed') and end_at>now() and (start_at at time zone ${zone}) < date_trunc('day',start_at at time zone ${zone})+${p.to}*interval '1 minute' and (end_at at time zone ${zone}) > date_trunc('day',start_at at time zone ${zone})+${p.x}*interval '1 minute' order by start_at limit 1`,
@@ -242,7 +259,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     const h = z
       .object({
         opens: minute,
-        closes: id.max(1440),
+        closes: positive(1440),
         offday: z.literal("on").optional(),
       })
       .parse(b);
@@ -258,7 +275,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
         mid: id,
         date: day,
         x: minute,
-        to: z.coerce.number().int().max(1440),
+        to: numeric.pipe(z.number().int().min(0).max(1440)),
       })
       .parse(b);
     scope(u, p.mid);
@@ -279,8 +296,8 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
       .object({
         mid: id,
         opens: minute,
-        closes: z.coerce.number().int().max(1440),
-        days: z.array(id.max(7)).max(7),
+        closes: numeric.pipe(z.number().int().min(0).max(1440)),
+        days: z.array(positive(7)).max(7),
       })
       .parse(b);
     scope(u, p.mid);
@@ -387,11 +404,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
       .object({
         address: z.string().trim().max(250),
         map_url: z.string().trim().max(1500).default(""),
-        phone: z
-          .string()
-          .trim()
-          .regex(/^(?:[+0-9 ()-]{6,30})?$/)
-          .refine((v) => !v || v.replace(/\D/g, "").length >= 6),
+        phone: z.union([phone, z.literal("")]),
         email: z
           .string()
           .trim()
@@ -408,7 +421,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
   if (a === "policy") {
     const p = z
       .object({
-        horizon: z.coerce.number().int().min(0).max(365),
+        horizon: numeric.pipe(z.number().int().min(0).max(365)),
         from: day.or(z.literal("")),
         to: day.or(z.literal("")),
       })
@@ -466,8 +479,8 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
         mid: id,
         title: name,
         icon: z.enum(icons).default("auto"),
-        price: z.coerce.number().int().min(0).max(1000000),
-        minutes: id.max(720),
+        price: numeric.pipe(z.number().int().min(0).max(1000000)),
+        minutes: positive(720),
         gap: minute,
         active: z.boolean().default(true),
       })
