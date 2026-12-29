@@ -27,6 +27,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 const env = process.env;
+const publicUrl = env.PUBLIC_SITE_URL || env.APP_URL;
 const opts = {
   httpOnly: true,
   secure: env.NODE_ENV === "production",
@@ -70,7 +71,7 @@ async function webhook(req: NextRequest) {
       chat_id: m.chat.id,
       text:
         "Откройте " +
-        (process.env.APP_URL || "") +
+        (publicUrl || "") +
         (admin ? "/admin" : "/profile") +
         " и нажмите вход через Telegram. Для подтверждения используйте ссылку с сайта. Узнать свой Telegram ID — /id.",
     });
@@ -91,7 +92,7 @@ async function webhook(req: NextRequest) {
           inline_keyboard: [[{ text: "Подтвердить вход", callback_data: key }]],
         },
       });
-    else await telegram(bot,"sendMessage",{chat_id:m.chat.id,text:"Ссылка истекла или уже использована. Запросите новую ссылку на сайте " + (env.APP_URL || "") + "/profile"});
+    else await telegram(bot,"sendMessage",{chat_id:m.chat.id,text:"Ссылка истекла или уже использована. Запросите новую ссылку на сайте " + (publicUrl || "") + "/profile"});
   } else if (
     c?.message?.chat?.type === "private" &&
     c.from.id === c.message.chat.id &&
@@ -122,9 +123,8 @@ export async function POST(req: NextRequest) {
     );
     if (req.nextUrl.searchParams.has("telegram")) return await webhook(req);
     check(
-      req.headers.get("origin") ===
-        (env.APP_URL ||
-          (env.NODE_ENV === "development" ? "http://localhost:3000" : "")) &&
+      [env.APP_URL || (env.NODE_ENV === "development" ? "http://localhost:3000" : undefined), publicUrl]
+        .some(url => !!url && url === req.headers.get("origin")) &&
         req.headers.get("x-lazur") === "1",
     );
     const jar = await cookies(),

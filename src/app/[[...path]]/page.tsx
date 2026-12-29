@@ -15,11 +15,19 @@ export const dynamic = "force-dynamic";
 type Props = { searchParams: Promise<Record<string,string|undefined>>; params: Promise<{ path?: string[] }> };
 export async function generateMetadata({ params }: Props) {
   const [brand] = process.env.DATABASE_URL
-    ? await run(s`select name,hero_text from branding`)
+    ? await run(s`select name,hero_text,hero_image from branding`)
     : [];
+  const title = String(brand?.name || "Студия красоты");
+  const description = String(brand?.hero_text || "Услуги мастеров и онлайн-запись.");
+  const base = process.env.PUBLIC_SITE_URL || process.env.APP_URL;
   return {
-    title: String(brand?.name || "Студия красоты"),
-    description: String(brand?.hero_text || "Услуги мастеров и онлайн-запись."),
+    title,
+    description,
+    openGraph: {
+      title, description, locale: "ru_RU", type: "website",
+      images: base && brand?.hero_image && process.env.DB_MEDIA === "true"
+        ? [base + "/api/media/" + brand.hero_image] : undefined,
+    },
     robots: {
       index: !["admin", "profile", "booking", "setup"].includes(
         (await params).path?.[0] || "",
