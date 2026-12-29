@@ -157,6 +157,8 @@ export default async function Page({ params, searchParams }: Props) {
   const [adminState] = await execute(
     s`select exists(select from admin_ids) present, exists(select from users join admin_ids using(tg)) and exists(select from offers o join masters m on o.mid=m.id where m.active and o.active and o.price is not null and o.minutes>0 and (not m.window_mode or exists(select from booking_windows w where w.mid=m.id and w.day>=current_date))) ready`,
   );
+  const inquiry = process.env.BOOKING_HANDLE && !adminState?.ready && page === "booking";
+  const publicWindows = inquiry ? await execute(s`select w.mid,w.day::text as day,array_agg(w.minute order by w.minute) times from booking_windows w join masters m on m.id=w.mid where m.active and m.window_mode and w.day >= (now() at time zone ${zone})::date and not exists(select from visits v where v.mid=w.mid and v.status!='cancel' and (w.day+w.minute*interval '1 minute') at time zone ${zone} >= v.start_at and (w.day+w.minute*interval '1 minute') at time zone ${zone} < v.end_at) group by w.mid,w.day order by w.day`) : [];
   const adminIds = full
     ? await execute(s`select a.tg,exists(select from users u where u.tg=a.tg) as registered from admin_ids a order by a.tg`)
     : [];
@@ -206,7 +208,8 @@ export default async function Page({ params, searchParams }: Props) {
       now: Number(policy?.millis ?? 0),
       policy,
       shifts,
-      windows,
+      windows: inquiry ? publicWindows : windows,
+      flexible: inquiry && process.env.BOOKING_HANDLE === 'Looyt' ? ['2027-01-03','2027-01-12'] : [],
       masters,
       offers,
       works,

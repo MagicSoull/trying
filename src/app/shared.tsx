@@ -54,6 +54,7 @@ export type Data = {
   masters: Master[];
   offers: Offer[];
   works: { id: number; mid: number | null; key: string }[];
+  flexible?: string[];
   bookingContact?: string; bookingReady?: boolean;
   visits: Visit[];
   user?: { id: number; name: string; telegramId: string | null; role: string; admin: boolean; mid: number };
@@ -414,7 +415,7 @@ function monthOffset(month: string, offset: number) {
   date.setUTCMonth(date.getUTCMonth() + offset);
   return date.toISOString().slice(0, 10);
 }
-function BookingCalendar({ month, min, max, selected, days, onMonth, onSelect }: {
+export function BookingCalendar({ month, min, max, selected, days, onMonth, onSelect }: {
   month: string; min: string; max: string; selected: string;
   days: string[] | null; onMonth: (month: string) => void; onSelect: (date: string) => void;
 }) {

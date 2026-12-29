@@ -1,4 +1,5 @@
 "use client";
+import { Inquiry } from "./inquiry";
 import { serviceIcon, Portfolio } from "./catalog";
 import Link from "next/link";
 import {
@@ -196,7 +197,7 @@ export default function Studio({ data: d }: { data: Data }) {
               <UserRound size={20} />
               <span>{u ? "Мои записи" : "Войти"}</span>
             </Link>}
-            <Link href={direct || "/booking"} className="btn small">
+            <Link href="/booking" className="btn small">
               Записаться
             </Link>
             <button
@@ -224,9 +225,9 @@ export default function Studio({ data: d }: { data: Data }) {
             </h1>
             <p>{d.branding.hero_text}</p>
             <div className="row">
-              <Link className="btn" href={direct || "/booking"}>
+              <Link className="btn" href="/booking">
                 <CalendarDays size={20} />
-                {direct ? "Записаться в Telegram" : "Записаться онлайн"}
+                {direct ? "Выбрать дату и время" : "Записаться онлайн"}
               </Link>
               <Link className="textlink" href={singleMaster ? "/masters/" + singleMaster.id : "/masters"}>
                 {singleMaster ? "Узнать обо мне" : "Наши мастера"} <ArrowUpRight size={19} />
@@ -262,7 +263,7 @@ export default function Studio({ data: d }: { data: Data }) {
                         ))}
                     </div>
                     {one ? (
-                      <Book href={direct || "/booking?m=" + m.id} />
+                      <Book href={"/booking?m=" + m.id} />
                     ) : (
                       <Link className="textlink blue" href={"/masters/" + m.id}>
                         {singleMaster ? "Узнать обо мне" : "О мастере"} <ArrowUpRight size={18} />
@@ -294,7 +295,7 @@ export default function Studio({ data: d }: { data: Data }) {
                   <Link
                     className="service"
                     key={o.id}
-                    href={d.bookingContact && (direct || !o.minutes || o.price == null) ? d.bookingContact + "?text=" + encodeURIComponent("Здравствуйте! Хочу записаться на услугу «" + o.title + "». Какие есть свободные окна?") : "/booking?o=" + o.id}
+                    href={!direct && d.bookingContact && (!o.minutes || o.price == null) ? d.bookingContact + "?text=" + encodeURIComponent("Здравствуйте! Хочу записаться на услугу «" + o.title + "». Какие есть свободные окна?") : "/booking?o=" + o.id}
                   >
                     <div className="bar">
                       <Icon size={28} />
@@ -332,7 +333,7 @@ export default function Studio({ data: d }: { data: Data }) {
           <section className="narrow">
             <h2>Онлайн-запись</h2>
             <article>
-              {direct ? <Book href={direct} label="Написать мастеру" /> : d.configured ? (
+              {direct ? <Inquiry d={d} /> : d.configured ? (
                 <Booking d={d} />
               ) : (
                 <p>Онлайн-запись пока недоступна.</p>
@@ -472,7 +473,7 @@ export default function Studio({ data: d }: { data: Data }) {
               <article className="invitation">
                 <h3>Запланируйте визит</h3>
                 <p>{direct ? "Напишите мастеру, чтобы согласовать услугу и время." : singleMaster ? "Выберите услугу и свободное время." : "Выберите услугу, мастера и свободное время."}</p>
-                <Book href={direct} label={direct ? "Написать в Telegram" : "Выбрать время"} />
+                <Book label="Выбрать время" />
               </article>
             </div>
             {d.map_widget && (
