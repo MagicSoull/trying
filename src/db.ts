@@ -140,13 +140,13 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     if (a === "move") {
       old = z.object({ id }).parse(b).id;
       const [prior] = await q(
-        s`update visits set status='cancel' where id=${old} and mid=${mid} and oid=${p.oid} and (${u.role === "admin" || (u.role === "master" && u.mid === mid)} or (uid=${u.id} and start_at>now())) and status in ('new','confirmed') returning uid`,
+        s`select uid from visits where id=${old} and mid=${mid} and oid=${p.oid} and (${u.role === "admin" || (u.role === "master" && u.mid === mid)} or (uid=${u.id} and start_at>now())) and status in ('new','confirmed') for update`,
       );
       check(prior, "Нельзя перенести", 409);
       client = Number(prior.uid);
     }
     const [t] = await q(
-      s`select * from (${available(p.oid, p.date)}) slots where x=${p.x}`,
+      s`select * from (${available(p.oid, p.date, old)}) slots where x=${p.x}`,
     );
     check(t, "Время недоступно. Выберите другое окно", 409);
     const start = new Date(String(t.t)).toISOString(),
@@ -156,7 +156,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     let visitId = old;
     if (old)
       await q(
-        s`update visits set start_at=${start},end_at=${end},minutes=${t.minutes},status='confirmed' where id=${old}`,
+        s`update visits set start_at=${start},end_at=${end},minutes=${t.minutes} where id=${old}`,
       );
     else {
       client = Number(
@@ -200,6 +200,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     check(v, "Запись недоступна", 409);
     if (!(p.status === "cancel" && v.uid === u.id && v.future))
       scope(u, Number(v.mid));
+    check(p.status !== "done" || !v.future, "Визит ещё не начался", 409);
     if (v.status === p.status) return;
     await q(s`update visits set status=${p.status} where id=${p.id}`);
     if (!v.uid) return;

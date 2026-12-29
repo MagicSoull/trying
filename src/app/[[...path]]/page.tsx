@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { after } from "next/server";
+import { deliver } from "../../delivery";
 import { salonHours } from "../../hours";
 import type { Data } from "../shared";
 import { cookies } from "next/headers";
@@ -9,7 +12,7 @@ import Desk from "../desk";
 import { TelegramSetup } from "../telegram-settings";
 import Link from "next/link";
 export const dynamic = "force-dynamic";
-type Props = { params: Promise<{ path?: string[] }> };
+type Props = { searchParams: Promise<Record<string,string|undefined>>; params: Promise<{ path?: string[] }> };
 export async function generateMetadata({ params }: Props) {
   const [brand] = process.env.DATABASE_URL
     ? await run(s`select name,hero_text from branding`)
@@ -24,7 +27,7 @@ export async function generateMetadata({ params }: Props) {
     },
   };
 }
-export default async function Page({ params }: Props) {
+export default async function Page({ params, searchParams }: Props) {
   const page = (await params).path?.join("/") || "";
   if (page === "setup") {
     const [state] = process.env.DATABASE_URL
@@ -93,23 +96,42 @@ export default async function Page({ params }: Props) {
     !masters.some((m) => String(m.id) === page.split("/")[1])
   )
     notFound();
+  const query = await searchParams;
+  const number = (v?:string) => v && /^\d{1,9}$/.test(v) ? Number(v) : 0;
+  const day = z.iso.date().safeParse(query.day).data ?? null;
+  const focus = number(query.visit);
+  const history = number(query.history);
+  const canceledPage = number(query.canceled);
+  const notifications = number(query.notifications);
+  const client = full ? number(query.client) : 0;
+  if (admin && u) after(deliver);
   const visits =
     u && (admin || profile)
       ? await run(
-          s`select v.*,c.name,c.phone from visits v left join users c on v.uid=c.id where ${admin ? (full ? s`true` : s`v.mid=${u.mid}`) : s`v.uid=${u.id}`} order by start_at`,
+          admin ? s`select v.*,c.name,c.phone from visits v left join users c on v.uid=c.id
+          where (${!!full} or v.mid=${u.mid}) and (
+            (v.status in ('new','confirmed') and v.end_at>now()) or v.id=${focus}
+            or (v.start_at at time zone ${zone})::date between
+            coalesce(${day}::date,(now() at time zone ${zone})::date) and
+            coalesce(${day}::date,(now() at time zone ${zone})::date)+29)
+          order by v.start_at` :
+          s`select * from visits where uid=${u.id} and status in ('new','confirmed') and end_at>now()
+          union all (select * from visits where uid=${u.id} and status!='cancel' and (status='done' or end_at<=now()) order by start_at desc,id desc limit 51 offset ${history*50})
+          union all (select * from visits where uid=${u.id} and status='cancel' order by start_at desc,id desc limit 51 offset ${canceledPage*50})`,
         )
       : [];
   const alerts =
     admin && u
       ? await run(
-          s`select a.*,seen.uid is null unread from alerts a left join seen on aid=a.id and seen.uid=${u.id} where ${!!full} or a.mid=${u.mid} order by a.created desc,a.id desc limit 100`,
+          s`select a.*,seen.uid is null unread,count(*) filter(where seen.uid is null) over() total_unread from alerts a left join seen on aid=a.id and seen.uid=${u.id} where ${!!full} or a.mid=${u.mid} order by a.created desc,a.id desc limit 51 offset ${notifications*50}`,
         )
       : [];
   const clients = full
     ? await run(
-        s`select id,name,phone,notes from users where exists(select from visits where uid=users.id) order by name`,
+        s`select u.id,u.name,u.phone,u.notes,count(*) filter(where status='cancel') canceled,coalesce(sum(price) filter(where status='done'),0) total from users u join visits v on v.uid=u.id group by u.id order by u.name`,
       )
     : [];
+  const clientVisits = client ? await run(s`select id,title,status,start_at from visits where uid=${client} order by start_at desc,id desc limit 51 offset ${history*50}`) : [];
   const shifts =
     admin && u
       ? await run(
@@ -180,7 +202,7 @@ export default async function Page({ params }: Props) {
       works,
       visits,
       alerts,
-      clients,
+      clients, clientVisits, client, history, canceledPage, notifications, day,
       user: u && {
         id: u.id,
         name: u.name,
@@ -202,5 +224,5 @@ export default async function Page({ params }: Props) {
       hours,
     }),
   );
-  return admin && u ? <Desk data={data} /> : <Studio data={data} />;
+  return admin && u ? <Desk key={focus} data={data} /> : <Studio data={data} />;
 }

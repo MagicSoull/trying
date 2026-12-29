@@ -107,20 +107,21 @@ export async function configureBot(
       "Настройте APP_URL",
       503,
     );
-    const secret =
+    const current = await botConfig(q);
+    const secret = current?.token.split(":")[0] === p.token.split(":")[0] ? current.secret :
       local && process.env.WEBHOOK_SECRET
         ? process.env.WEBHOOK_SECRET
         : token();
+    const credentials = seal({ token: p.token, secret });
+    await q(
+      s`insert into telegram_settings(singleton,bot_name,credentials) values(true,${me.username},${credentials}) on conflict(singleton) do update set bot_name=excluded.bot_name,credentials=excluded.credentials`,
+    );
     if (!local)
       await callBot(p.token, "setWebhook", {
         url: url + "/api?telegram=1",
         secret_token: secret,
         allowed_updates: ["message", "callback_query"],
       });
-    const credentials = seal({ token: p.token, secret });
-    await q(
-      s`insert into telegram_settings(singleton,bot_name,credentials) values(true,${me.username},${credentials}) on conflict(singleton) do update set bot_name=excluded.bot_name,credentials=excluded.credentials`,
-    );
   } else check(await botConfig(q), "Укажите токен бота", 400);
   const list = JSON.stringify(admins);
   await q(

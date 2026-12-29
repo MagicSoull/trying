@@ -77,6 +77,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/011.sql",
     "scripts/012.sql",
     "scripts/013.sql",
+    "scripts/014.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -116,7 +117,7 @@ test("Вход, расписание, права и запись", async (t) => 
         ...process.env,
         DATABASE_URL: "postgres://postgres@127.0.0.1:55492/postgres",
         APP_URL: origin,
-        WEBHOOK_SECRET: token(),
+        WEBHOOK_SECRET: "mocksecret",
         BOT_TOKEN: "test",
         BOT_NAME: "test_lazur_bot",
         SALON_TZ: "Europe/Moscow",
@@ -182,6 +183,13 @@ test("Вход, расписание, права и запись", async (t) => 
     (await fetch(origin + "/api?telegram", { method: "POST" })).status,
     403,
   );
+  const hook=async (data:object)=>fetch(origin+"/api?telegram",{method:"POST",headers:{"x-telegram-bot-api-secret-token":"mocksecret"},body:JSON.stringify(data)});
+  const key2=(await post("start",{})).body.url.split("=")[1];
+  const chat={id:9999,type:"private"};
+  assert.equal((await hook({message:{chat,text:"/start "+key2}})).status,200);
+  assert.equal((await hook({callback_query:{id:"test",from:{id:9999,first_name:"Test"},message:{chat},data:key2}})).status,200);
+  assert.equal((await db.query("select tg from tickets where tg='9999'")).rows.length,1);
+  assert.equal((await hook({message:{chat,text:"/start "+key2}})).status,200);
   const pause = { mid: 1, x: 645, to: 705 };
   assert.equal((await post("pause", pause, master)).status, 403);
   assert.equal((await post("pause", pause, admin)).status, 200);
@@ -228,7 +236,7 @@ test("Вход, расписание, права и запись", async (t) => 
     (await post("status", { id: 1, status: "cancel" }, admin)).status,
     200,
   );
-  await new Promise((r) => setTimeout(r, 350));
+  await new Promise((r) => setTimeout(r, 1800));
   const messages = () =>
     readFileSync(".next/telegram-test.jsonl", "utf8")
       .trim()
@@ -241,6 +249,10 @@ test("Вход, расписание, права и запись", async (t) => 
   assert.ok(
     messages().some((m) => m.chat_id === "1" && m.text.includes("отменила")),
   );
+  assert.ok(messages().some(m=>m.chat_id===9999 && m.text?.includes("истекла")));
+  assert.equal(messages().filter(m=>m.chat_id==="1" && m.text.includes("Заявка")).length,1);
+  assert.equal(messages().filter(m=>m.chat_id==="2" && m.text.includes("Новая запись")).length,1);
+  assert.equal((await db.query("select id from telegram_queue")).rows.length,0);
   const book = async (x: number) =>
     post("book", { ...p, x, request: crypto.randomUUID() });
   for (const x of [600, 720, 840, 960])
@@ -255,6 +267,9 @@ test("Вход, расписание, права и запись", async (t) => 
     403,
   );
   assert.equal((await post("move", { ...p, id: 2, x: 1080 })).status, 200);
+  assert.equal((await db.query<{status:string}>("select status from visits where id=2")).rows[0].status,"new");
+  assert.equal((await post("status",{id:2,status:"confirmed"},admin)).status,200);
+  assert.equal((await post("status",{id:3,status:"done"},admin)).status,409);
   for (const id of [2, 3, 4, 5])
     assert.equal((await post("status", { id, status: "cancel" })).status, 200);
   assert.equal(
@@ -286,6 +301,11 @@ test("Вход, расписание, права и запись", async (t) => 
   assert.ok(
     messages().some((m) => m.chat_id === "2" && m.text.includes("Отмена")),
   );
+  await new Promise(r=>setTimeout(r,500));
+  assert.ok(messages().some(m=>m.chat_id==="1" && m.text.includes("запись подтверждена")));
+  assert.ok(messages().some(m=>m.chat_id==="2" && m.text.includes("Отмена")));
+  assert.ok(messages().some(m=>m.chat_id==="2" && m.text.includes("Перенос")));
+  assert.ok(!messages().some(m=>m.chat_id==="3" || m.chat_id==="4"));
   const pair = await Promise.all(
     [sid, other].map((c) =>
       post("book", { ...p, request: crypto.randomUUID() }, c),
@@ -502,7 +522,10 @@ test("Вход, расписание, права и запись", async (t) => 
           ),
         );
         await page.locator(".service").first().click();
-        await page.locator("input[type=date]").fill(date);
+        await page.locator(".calendarGrid").waitFor();
+        if (await page.locator(".calendarGrid button").first().getAttribute("aria-label") !== date.slice(0,8)+"01")
+          await page.getByLabel("Следующий месяц").click();
+        await page.getByLabel(date,{exact:true}).click({timeout:5000});
         await page.getByText("12:00", { exact: true }).click({ timeout: 5000 });
         await page.getByText("Войти через Telegram").waitFor({ timeout: 4000 });
       }
@@ -571,6 +594,9 @@ test("Вход, расписание, права и запись", async (t) => 
       await browser.close();
     }
   }
+  await db.exec("insert into alerts(mid,body) select 1,'older-'||i from generate_series(1,110) i");
+  assert.match(await get("/admin?notifications=2",admin),/older-1</);
+  assert.doesNotMatch(await get("/admin?notifications=2",master),/older-1</);
   const credentials = {
     token: "12345:abcdefghijklmnopqrstuvwxyz",
     admins: ["2"],

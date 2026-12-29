@@ -56,7 +56,8 @@ export type Data = {
   works: { id: number; mid: number | null; key: string }[];
   visits: Visit[];
   user?: { id: number; name: string; telegramId: string | null; role: string; admin: boolean; mid: number };
-  clients: { id: number; name: string; phone: string; notes: string }[];
+  history:number; canceledPage:number; notifications:number; day:string|null; client:number; clientVisits: Visit[];
+  clients: { total:string; canceled:string; id: number; name: string; phone: string; notes: string }[];
   shifts: {
     mid: number;
     day: string;
@@ -66,7 +67,7 @@ export type Data = {
   }[];
   windows?: { mid: number; day: string; times: number[] }[];
   policy: { horizon: number; start: string | null; finish: string | null };
-  alerts: {
+  alerts: { total_unread:string;
     mid: number;
     created: string;
     id: number;

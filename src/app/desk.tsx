@@ -54,9 +54,9 @@ export default function Desk({ data: d }: { data: Data }) {
       ? "Выходной"
       : clock(h?.opens ?? m.opens) + " – " + clock(h?.closes ?? m.closes);
   }
-  const [tab, T] = useState(0),
+  const [tab, T] = useState(d.client ? 6 : d.notifications ? 3 : 0),
     [socialLinks, setSocialLinks] = useState<string[]>(d.social_links || []),
-    [date, D] = useState(initialVisit ? dateOf(new Date(initialVisit.start_at), d.zone) : dateOf(new Date(), d.zone)),
+    [date, setDate] = useState(initialVisit ? dateOf(new Date(initialVisit.start_at), d.zone) : d.day || dateOf(new Date(), d.zone)),
     [selectedVisit, V] = useState(initialVisit?.id || 0),
     [allActive, A] = useState(false),
     [span, S] = useState(1),
@@ -69,12 +69,17 @@ export default function Desk({ data: d }: { data: Data }) {
     entry?.scrollIntoView({ behavior: "smooth", block: "center" });
     entry?.focus({ preventScroll: true });
   }, [selectedVisit, tab, date, allActive]);
+  function D(value:string){
+    setDate(value);
+    router.replace("/admin?day="+value,{scroll:false});
+  }
   function openVisit(id: number) {
     const visit = d.visits.find((v) => v.id === id);
-    if (!visit) { E("Запись больше недоступна"); return; }
-    D(dateOf(new Date(visit.start_at), d.zone));
+    if (!visit) { router.push("/admin?visit="+id); return; }
+    const target = dateOf(new Date(visit.start_at), d.zone);
+    setDate(target);
     S(1); V(id); A(false); T(0); M(undefined);
-    router.replace("/admin?visit=" + id, { scroll: false });
+    router.replace("/admin?visit=" + id + "&day=" + target, { scroll: false });
   }
   const activeVisits = d.visits.filter((v) =>
     ["new", "confirmed"].includes(v.status) && Date.parse(v.end_at) > d.now
@@ -91,7 +96,7 @@ export default function Desk({ data: d }: { data: Data }) {
       b = Math.min(m.pause_end, h?.closes ?? m.closes);
     return a < b ? clock(a) + " – " + clock(b) : "";
   }
-  const count = d.alerts.filter((a) => a.unread).length;
+  const count = Number(d.alerts[0]?.total_unread || 0);
   const days = Array.from({ length: span }, (_, i) => add(date, i));
   async function send(a: string, b?: unknown) {
     if (busy) return;
@@ -288,7 +293,7 @@ export default function Desk({ data: d }: { data: Data }) {
                                     >
                                       Перенести
                                     </button>
-                                    <button
+                                    <button disabled={Date.parse(v.start_at) > d.now} title="Доступно с начала визита"
                                       onClick={() =>
                                         send("status", {
                                           id: v.id,
@@ -570,7 +575,7 @@ export default function Desk({ data: d }: { data: Data }) {
               <button onClick={() => send("read")}>Прочитать все</button>
             </div>
             {!d.alerts.length && <p>Пока нет уведомлений</p>}
-            {d.alerts.map((a) => (
+            {d.alerts.slice(0,50).map((a) => (
               <article key={a.id} className={a.unread ? "notice row" : "row"}>
                 {a.unread ? <Bell /> : <CalendarClock />}
                 <div>
@@ -579,7 +584,7 @@ export default function Desk({ data: d }: { data: Data }) {
                     {team.find((m) => m.id === a.mid)?.name} ·{" "}
                     {stamp(a.created, d.zone)}
                   </p>
-                  {a.visit_id && d.visits.some((v) => v.id === a.visit_id) && (
+                  {a.visit_id && (
                     <button className="btn small soft" onClick={() => openVisit(a.visit_id!)}>
                       Перейти к записи
                     </button>
@@ -587,6 +592,10 @@ export default function Desk({ data: d }: { data: Data }) {
                 </div>
               </article>
             ))}
+            <div className="row">
+              {d.notifications>0 && <Link href={"/admin?notifications="+(d.notifications-1)}>Новее</Link>}
+              {d.alerts.length>50 && <Link href={"/admin?notifications="+(d.notifications+1)}>Старее</Link>}
+            </div>
           </>
         )}
         {tab === 4 &&
@@ -1016,22 +1025,20 @@ export default function Desk({ data: d }: { data: Data }) {
         )}
         {tab === 6 &&
           d.clients.map((c) => {
-            const vs = d.visits.filter((v) => v.uid === c.id);
+            const vs = d.client === c.id ? d.clientVisits.slice(0,50) : [];
             return (
               <article key={c.id}>
                 <h3>
                   {c.name} {c.phone}
                 </h3>
                 <p>
-                  Отменено: {vs.filter((v) => v.status === "cancel").length} ·
-                  Сумма завершённых услуг:{" "}
-                  {price(
-                    vs.reduce(
-                      (n, v) => n + (v.status === "done" ? v.price : 0),
-                      0,
-                    ),
-                  )}
+                  Отменено: {c.canceled} · Сумма завершённых услуг: {price(Number(c.total))}
                 </p>
+                <div className="row">
+                  <Link scroll={false} href={d.client===c.id?"/admin":"/admin?client="+c.id}>{d.client===c.id?"Скрыть историю":"История записей"}</Link>
+                  {d.client===c.id && d.history>0 && <Link scroll={false} href={"/admin?client="+c.id+"&history="+(d.history-1)}>Новее</Link>}
+                  {d.client===c.id && d.clientVisits.length>50 && <Link scroll={false} href={"/admin?client="+c.id+"&history="+(d.history+1)}>Старее</Link>}
+                </div>
                 {vs.map((v) => (
                   <p key={v.id}>
                     {stamp(v.start_at, d.zone)} · {v.title} ·{" "}

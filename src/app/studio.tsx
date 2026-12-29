@@ -167,6 +167,8 @@ export default function Studio({ data: d }: { data: Data }) {
             : 0) === i,
     ),
   }));
+  const historyPage = tab===2 ? d.canceledPage : d.history;
+  const historyLink = tab===2 ? "?canceled=" : "?history=";
   const visits = groups[tab].items.sort((a, b) =>
     tab
       ? b.start_at.localeCompare(a.start_at)
@@ -366,11 +368,11 @@ export default function Studio({ data: d }: { data: Data }) {
                         setChanging(false);
                       }}
                     >
-                      {g.title} <small>{g.items.length}</small>
+                      {g.title} <small>{g.items.length>50?"50+":g.items.length}</small>
                     </button>
                   ))}
                 </div>
-                {visits.map((v) => (
+                {visits.slice(0,50).map((v) => (
                   <article key={v.id}>
                     <button
                       className="bar visitTitle"
@@ -434,6 +436,10 @@ export default function Studio({ data: d }: { data: Data }) {
                     )}
                   </article>
                 ))}
+                {tab>0 && <div className="row">
+                  {historyPage>0 && <Link href={historyLink+(historyPage-1)}>Новее</Link>}
+                  {visits.length>50 && <Link href={historyLink+(historyPage+1)}>Старее</Link>}
+                </div>}
                 {!visits.length && (
                   <p>
                     {

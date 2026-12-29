@@ -1,3 +1,4 @@
+import { enqueue, deliver } from '../../delivery';
 import { after, NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { sql as s } from "drizzle-orm";
@@ -44,7 +45,7 @@ async function telegram(bot: Bot, method: string, data: object) {
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(6000),
   });
-  check(r.ok, "Telegram недоступен", 502);
+  check(r.ok && (await r.json()).ok, "Telegram недоступен", 502);
 }
 async function webhook(req: NextRequest) {
   const bot = await botConfig(run);
@@ -90,6 +91,7 @@ async function webhook(req: NextRequest) {
           inline_keyboard: [[{ text: "Подтвердить вход", callback_data: key }]],
         },
       });
+    else await telegram(bot,"sendMessage",{chat_id:m.chat.id,text:"Ссылка истекла или уже использована. Запросите новую ссылку на сайте " + (env.APP_URL || "") + "/profile"});
   } else if (
     c?.message?.chat?.type === "private" &&
     c.from.id === c.message.chat.id &&
@@ -104,6 +106,11 @@ async function webhook(req: NextRequest) {
       show_alert: true,
     });
   }
+  return json();
+}
+export async function GET(req:NextRequest){
+  if(!env.CRON_SECRET || !equalSecret(req.headers.get("authorization")||"", "Bearer "+env.CRON_SECRET)) return json({},403);
+  await deliver();
   return json();
 }
 export async function POST(req: NextRequest) {
@@ -313,16 +320,19 @@ export async function POST(req: NextRequest) {
       const q = runner(tx),
         u = await actor(q, sid);
       check(u, "Войдите снова", 401);
-      return mutate(q, u, a, b);
+      const notice = await mutate(q, u, a, b);
+      const deliveries =
+        notice && "notices" in notice
+          ? (notice.notices ?? [])
+          : notice && "notice" in notice
+            ? [notice]
+            : [];
+      await enqueue(q, deliveries);
+      return notice;
     });
-    const deliveries =
-      notice && "notices" in notice
-        ? (notice.notices ?? [])
-        : notice && "notice" in notice
-          ? [notice]
-          : [];
+    after(deliver);
     const cleanup = notice && "cleanup" in notice ? (notice.cleanup ?? []) : [];
-    if (deliveries.length || cleanup.length)
+    if (cleanup.length)
       after(async () => {
         for (const key of cleanup) {
           if (!/^[a-f0-9]{64}\.webp$/.test(key)) continue;
@@ -342,35 +352,6 @@ export async function POST(req: NextRequest) {
           } catch {
             console.warn("Media cleanup failed");
           }
-        }
-        const bot = await botConfig(run);
-        if (!bot) return;
-        const [brand] = await run(s`select name from branding`);
-        for (const item of deliveries) {
-          const masterName = "masterName" in item ? item.masterName : "";
-          const recipients = await run(
-            s`select distinct u.tg,coalesce(m.name,${masterName}) name,a.body,u.id=${item.client} as customer from alerts a left join masters m on m.id=a.mid cross join users u where a.id=${item.notice} and ((exists(select from admin_ids ai where ai.tg=u.tg) and ${item.toAdmins}) or (u.id=${item.client} and ${item.toClient})) and u.tg is not null`,
-          );
-          await Promise.all(
-            recipients.map(async (r) => {
-              try {
-                await telegram(bot, "sendMessage", {
-                  chat_id: r.tg,
-                  text:
-                    String(brand?.name || "Студия") + " · " +
-                    r.name +
-                    "\n" +
-                    (r.customer
-                      ? item.action +
-                        "\n" +
-                        String(r.body).split(" · ").slice(1).join(" · ")
-                      : r.body),
-                });
-              } catch {
-                console.warn("Telegram delivery failed", item.notice);
-              }
-            }),
-          );
         }
       });
     return json();
