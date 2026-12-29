@@ -237,7 +237,7 @@ export async function POST(req: NextRequest) {
         );
       check(file instanceof File && file.size <= 4000000, "Максимум 4 МБ", 413);
       check(
-        env.LOCAL_MEDIA_DIR || (env.S3_BUCKET && env.MEDIA_URL),
+        env.LOCAL_MEDIA_DIR || (env.S3_BUCKET && env.MEDIA_URL) || env.DB_MEDIA === "true",
         "Хранилище не подключено",
         503,
       );
@@ -258,7 +258,7 @@ export async function POST(req: NextRequest) {
       if (env.LOCAL_MEDIA_DIR) {
         await mkdir(env.LOCAL_MEDIA_DIR, { recursive: true });
         await writeFile(join(env.LOCAL_MEDIA_DIR, key), body);
-      } else {
+      } else if (env.S3_BUCKET && env.MEDIA_URL) {
         await new S3Client({
           endpoint: env.S3_ENDPOINT,
           region: env.AWS_REGION || "auto",
@@ -271,6 +271,9 @@ export async function POST(req: NextRequest) {
             Body: body,
           }),
         );
+      } else {
+        check(body.length <= 4000000, "Максимум 4 МБ", 413);
+        await run(s`insert into media_objects(key,body) values(${key},${body})`);
       }
       await run(
         kind === "photo"
@@ -311,6 +314,8 @@ export async function POST(req: NextRequest) {
               }).send(
                 new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }),
               );
+            else if (env.DB_MEDIA === "true")
+              await run(s`delete from media_objects where key=${key}`);
           } catch {
             console.warn("Media cleanup failed");
           }

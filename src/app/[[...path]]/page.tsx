@@ -170,7 +170,7 @@ export default async function Page({ params }: Props) {
         admin: u.role === "admin",
       },
       zone,
-      media: process.env.LOCAL_MEDIA_DIR
+      media: process.env.LOCAL_MEDIA_DIR || process.env.DB_MEDIA === "true"
         ? "/api/media/"
         : process.env.MEDIA_URL || "",
       map_url: contact?.map_url || "",
