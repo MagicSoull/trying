@@ -155,7 +155,7 @@ export default async function Page({ params, searchParams }: Props) {
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
   const [adminState] = await execute(
-    s`select exists(select from admin_ids) present`,
+    s`select exists(select from admin_ids) present, exists(select from users join admin_ids using(tg)) and exists(select from offers o join masters m on o.mid=m.id where m.active and o.active and o.price is not null and o.minutes>0 and (not m.window_mode or exists(select from booking_windows w where w.mid=m.id and w.day>=current_date))) ready`,
   );
   const adminIds = full
     ? await execute(s`select a.tg,exists(select from users u where u.tg=a.tg) as registered from admin_ids a order by a.tg`)
@@ -181,6 +181,8 @@ export default async function Page({ params, searchParams }: Props) {
   const data = JSON.parse(
     JSON.stringify({
       configured: !!adminState?.present,
+      bookingReady: !!adminState?.ready,
+      bookingContact: /^\w{5,32}$/.test(process.env.BOOKING_HANDLE || "") ? "https://t.me/" + process.env.BOOKING_HANDLE : undefined,
       telegram: full
         ? {
             name: bot?.bot_name || process.env.BOT_NAME || "",

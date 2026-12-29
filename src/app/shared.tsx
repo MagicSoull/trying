@@ -54,6 +54,7 @@ export type Data = {
   masters: Master[];
   offers: Offer[];
   works: { id: number; mid: number | null; key: string }[];
+  bookingContact?: string; bookingReady?: boolean;
   visits: Visit[];
   user?: { id: number; name: string; telegramId: string | null; role: string; admin: boolean; mid: number };
   history:number; canceledPage:number; notifications:number; day:string|null; client:number; clientVisits: Visit[];
@@ -338,7 +339,7 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
             <option value={0}>Выберите услугу</option>
             {d.offers
               .filter(
-                (o) => o.active && o.mid !== null && (!mid || o.mid === mid),
+                (o) => o.active && o.price != null && o.minutes > 0 && o.mid !== null && (!mid || o.mid === mid),
               )
               .map((o) => (
                 <option key={o.id} value={o.id}>

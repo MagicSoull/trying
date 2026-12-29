@@ -94,7 +94,7 @@ cross join lateral (
   union all
   select w.minute x from booking_windows w where m.window_mode and w.mid=m.id and w.day=${date}::date
 ) slots
-where exists(select from users u join admin_ids a on a.tg=u.tg) and o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and (m.window_mode or coalesce(not h.offday,extract(isodow from ${date}::date)=any(days))) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
+where exists(select from users u join admin_ids a on a.tg=u.tg) and o.id=${oid} and o.price is not null and o.minutes>0 and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and (m.window_mode or coalesce(not h.offday,extract(isodow from ${date}::date)=any(days))) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
 select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.id<>${ignore} and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`;
 }
 const when = slot.extend({

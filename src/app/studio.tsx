@@ -111,7 +111,7 @@ function Contacts({ d }: { d: Data }) {
         <div>
           <b>Время работы</b>
           <p className="whitespace-pre-line">
-            {d.hours || "По предварительной записи"}
+            {d.bookingContact && !d.bookingReady ? "По предварительной записи" : d.hours || "По предварительной записи"}
           </p>
         </div>
       </div>
@@ -144,6 +144,7 @@ export default function Studio({ data: d }: { data: Data }) {
     one = p.startsWith("masters/"),
     home = !p,
     profile = p.startsWith("profile");
+  const direct = d.bookingReady ? undefined : d.bookingContact;
   const works = d.works.filter((w) => !one || w.mid === id);
   const masters = d.masters.filter((m) => !one || m.id === id);
   const list = d.offers.filter((o) => !one || o.mid === id);
@@ -187,15 +188,15 @@ export default function Studio({ data: d }: { data: Data }) {
                 Админ
               </Link>
             )}
-            <Link
+            {(!direct || d.configured) && <Link
               className="account"
               aria-label="Личный кабинет"
               href="/profile"
             >
               <UserRound size={20} />
               <span>{u ? "Мои записи" : "Войти"}</span>
-            </Link>
-            <Link href="/booking" className="btn small">
+            </Link>}
+            <Link href={direct || "/booking"} className="btn small">
               Записаться
             </Link>
             <button
@@ -223,9 +224,9 @@ export default function Studio({ data: d }: { data: Data }) {
             </h1>
             <p>{d.branding.hero_text}</p>
             <div className="row">
-              <Link className="btn" href="/booking">
+              <Link className="btn" href={direct || "/booking"}>
                 <CalendarDays size={20} />
-                Записаться онлайн
+                {direct ? "Записаться в Telegram" : "Записаться онлайн"}
               </Link>
               <Link className="textlink" href={singleMaster ? "/masters/" + singleMaster.id : "/masters"}>
                 {singleMaster ? "Узнать обо мне" : "Наши мастера"} <ArrowUpRight size={19} />
@@ -261,7 +262,7 @@ export default function Studio({ data: d }: { data: Data }) {
                         ))}
                     </div>
                     {one ? (
-                      <Book href={"/booking?m=" + m.id} />
+                      <Book href={direct || "/booking?m=" + m.id} />
                     ) : (
                       <Link className="textlink blue" href={"/masters/" + m.id}>
                         {singleMaster ? "Узнать обо мне" : "О мастере"} <ArrowUpRight size={18} />
@@ -293,7 +294,7 @@ export default function Studio({ data: d }: { data: Data }) {
                   <Link
                     className="service"
                     key={o.id}
-                    href={"/booking?o=" + o.id}
+                    href={d.bookingContact && (direct || !o.minutes || o.price == null) ? d.bookingContact + "?text=" + encodeURIComponent("Здравствуйте! Хочу записаться на услугу «" + o.title + "». Какие есть свободные окна?") : "/booking?o=" + o.id}
                   >
                     <div className="bar">
                       <Icon size={28} />
@@ -301,10 +302,9 @@ export default function Studio({ data: d }: { data: Data }) {
                     </div>
                     <h3>{o.title}</h3>
                     <p>
-                      {masters.find((m) => m.id === o.mid)?.name} · {o.minutes}{" "}
-                      мин
+                      {masters.find((m) => m.id === o.mid)?.name}{o.minutes ? " · " + o.minutes + " мин" : ""}
                     </p>
-                    <b>{price(o.price)}</b>
+                    <b>{o.price == null ? "Уточнить в Telegram" : price(o.price)}</b>
                   </Link>
                 );
               })}
@@ -332,7 +332,7 @@ export default function Studio({ data: d }: { data: Data }) {
           <section className="narrow">
             <h2>Онлайн-запись</h2>
             <article>
-              {d.configured ? (
+              {direct ? <Book href={direct} label="Написать мастеру" /> : d.configured ? (
                 <Booking d={d} />
               ) : (
                 <p>Онлайн-запись пока недоступна.</p>
@@ -347,7 +347,7 @@ export default function Studio({ data: d }: { data: Data }) {
             <h2>{u ? u.name : "Вход"}</h2>
             {!u ? (
               <article>
-                <Login />
+                {direct && !d.configured ? <Book href={direct} label="Записаться через Telegram" /> : <Login />}
               </article>
             ) : (
               <div className="stack">
@@ -471,8 +471,8 @@ export default function Studio({ data: d }: { data: Data }) {
               <Contacts d={d} />
               <article className="invitation">
                 <h3>Запланируйте визит</h3>
-                <p>{singleMaster ? "Выберите услугу и свободное время." : "Выберите услугу, мастера и свободное время."}</p>
-                <Book label="Выбрать время" />
+                <p>{direct ? "Напишите мастеру, чтобы согласовать услугу и время." : singleMaster ? "Выберите услугу и свободное время." : "Выберите услугу, мастера и свободное время."}</p>
+                <Book href={direct} label={direct ? "Написать в Telegram" : "Выбрать время"} />
               </article>
             </div>
             {d.map_widget && (
@@ -508,6 +508,7 @@ export default function Studio({ data: d }: { data: Data }) {
           {p !== "contacts" && (
             <section className="footerContacts" aria-label="Контакты студии">
               <h2>Контакты</h2>
+              {direct && <div><span>Telegram</span><a href={direct}>@{direct.split("/").pop()}</a></div>}
               {d.address && <div><span>Адрес</span><Link href="/contacts">{d.address}</Link></div>}
               {d.phone && <div><span>Телефон</span><a href={'tel:' + d.phone.replace(/[^+0-9]/g, '')}>{d.phone}</a></div>}
             </section>
