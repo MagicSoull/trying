@@ -72,6 +72,7 @@ export type Data = {
     id: number;
     body: string;
     unread: boolean;
+    visit_id?: number | null;
   }[];
   zone: string;
   media: string;

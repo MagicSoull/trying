@@ -96,8 +96,8 @@ const when = slot.extend({
   guest: name.optional(),
   phone: phone.optional(),
 });
-const alert = (mid: number, body: string) =>
-  s`insert into alerts(mid,body) values(${mid},${body}) returning id`;
+const alert = (mid: number, body: string, visitId: number) =>
+  s`insert into alerts(mid,body,visit_id) values(${mid},${body},${visitId}) returning id`;
 export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
   if (a === "book" || a === "move") {
     const p = when.parse(b);
@@ -146,6 +146,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
       end = new Date(
         Date.parse(start) + (Number(t.minutes) + Number(t.gap)) * 60000,
       ).toISOString();
+    let visitId = old;
     if (old)
       await q(
         s`update visits set start_at=${start},end_at=${end},minutes=${t.minutes},status='confirmed' where id=${old}`,
@@ -160,15 +161,17 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
             )[0].id
           : u.id,
       );
-      await q(
-        s`insert into visits(mid,master_name,uid,oid,title,price,minutes,start_at,end_at,request) values(${mid},${t.master_name},${client},${p.oid},${t.title},${t.price},${t.minutes},${start},${end},${p.request})`,
+      const [created] = await q(
+        s`insert into visits(mid,master_name,uid,oid,title,price,minutes,start_at,end_at,request) values(${mid},${t.master_name},${client},${p.oid},${t.title},${t.price},${t.minutes},${start},${end},${p.request}) returning id`,
       );
+      visitId = Number(created.id);
     }
     const notice = (
       await q(
         alert(
           mid,
           `${old ? "Перенос" : "Новая запись"} · ${t.title} · ${p.date} ${clock(p.x)}`,
+          visitId,
         ),
       )
     )[0].id;
@@ -198,6 +201,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
         alert(
           Number(v.mid),
           `${p.status === "cancel" ? "Отмена" : p.status === "done" ? "Завершено" : "Подтверждено"} · ${v.title} · ${new Date(String(v.start_at)).toLocaleString("ru", { timeZone: zone })}`,
+          p.id,
         ),
       )
     )[0].id;
@@ -341,7 +345,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     );
     const works = await q(s`delete from works where mid=${mid} returning key`);
     const canceled = await q(
-      s`update visits set status='cancel' where mid=${mid} and status in ('new','confirmed') and start_at>now() and uid is not null returning uid,title,start_at`,
+      s`update visits set status='cancel' where mid=${mid} and status in ('new','confirmed') and start_at>now() and uid is not null returning id,uid,title,start_at`,
     );
     const notices = [];
     for (const v of canceled) {
@@ -349,6 +353,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
         alert(
           mid,
           `Отмена · ${v.title} · ${new Date(String(v.start_at)).toLocaleString("ru", { timeZone: zone })}`,
+          Number(v.id),
         ),
       );
       notices.push({

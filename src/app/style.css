@@ -336,6 +336,11 @@ footer {
   border: 1px solid #d5e0ed;
   border-radius: 18px;
 }
+.selectedEntry {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+  scroll-margin: 24px;
+}
 .bookingCalendar .bar {
   margin-bottom: 12px;
   align-items: center;

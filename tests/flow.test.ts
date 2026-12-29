@@ -76,6 +76,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/010.sql",
     "scripts/011.sql",
     "scripts/012.sql",
+    "scripts/013.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -199,6 +200,11 @@ test("Вход, расписание, права и запись", async (t) => 
   const slots = await post("slots", p);
   assert.equal(slots.body[0], 600);
   assert.equal((await post("book", p)).status, 200);
+  const linkedAlert = (await db.query<{ visit_id: number; id: number }>(
+    "select a.visit_id,v.id from alerts a join visits v on v.id=a.visit_id where a.body like 'Новая запись%' order by a.id desc limit 1",
+  )).rows[0];
+  assert.ok(linkedAlert);
+  assert.equal(linkedAlert.visit_id, linkedAlert.id);
   assert.equal((await post("book", p)).status, 200);
   assert.equal(
     (await post("book", { ...p, x: 615, request: crypto.randomUUID() }, other))

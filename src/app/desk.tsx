@@ -3,10 +3,10 @@ import { PhoneInput, IntegerInput, DigitsInput } from "./inputs";
 import { TelegramSetup } from "./telegram-settings";
 import { WindowEditor } from "./window-editor";
 import { IconPicker, Portfolio, Rubles } from "./catalog";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Bell, CalendarClock, Plus, X } from "lucide-react";
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { Theme, presetGpnDefault } from "@consta/uikit/Theme";
 import { Badge } from "@consta/uikit/Badge";
 import {
@@ -40,9 +40,15 @@ export default function Desk({ data: d }: { data: Data }) {
   const u = d.user!,
     team = d.masters.filter((m) => u.admin || m.id === u.mid);
   const router = useRouter();
+  const params = useSearchParams();
+  const initialVisit = d.visits.find((v) => v.id === Number(params.get("visit")));
   const [filter, pick] = useState(team[0]?.id),
     [success, flash] = useState("");
   function hours(m: Data["masters"][number], day: string) {
+    if (m.window_mode) {
+      const times = d.windows?.find((w) => w.mid === m.id && w.day === day)?.times || [];
+      return times.length ? "Окна: " + times.map(clock).join(", ") : "Окон нет";
+    }
     const h = d.shifts.find((s) => s.mid === m.id && s.day === day);
     return (h ? h.offday : !m.days.includes(new Date(day).getUTCDay() || 7))
       ? "Выходной"
@@ -50,11 +56,29 @@ export default function Desk({ data: d }: { data: Data }) {
   }
   const [tab, T] = useState(0),
     [socialLinks, setSocialLinks] = useState<string[]>(d.social_links || []),
-    [date, D] = useState(dateOf(new Date(), d.zone)),
+    [date, D] = useState(initialVisit ? dateOf(new Date(initialVisit.start_at), d.zone) : dateOf(new Date(), d.zone)),
+    [selectedVisit, V] = useState(initialVisit?.id || 0),
+    [allActive, A] = useState(false),
     [span, S] = useState(1),
     [move, M] = useState<Visit>(),
     [msg, E] = useState(""),
     [busy, B] = useState(false);
+  useEffect(() => {
+    if (!selectedVisit || tab !== 0 || allActive) return;
+    const entry = document.getElementById("visit-" + selectedVisit);
+    entry?.scrollIntoView({ behavior: "smooth", block: "center" });
+    entry?.focus({ preventScroll: true });
+  }, [selectedVisit, tab, date, allActive]);
+  function openVisit(id: number) {
+    const visit = d.visits.find((v) => v.id === id);
+    if (!visit) { E("Запись больше недоступна"); return; }
+    D(dateOf(new Date(visit.start_at), d.zone));
+    S(1); V(id); A(false); T(0); M(undefined);
+    router.replace("/admin?visit=" + id, { scroll: false });
+  }
+  const activeVisits = d.visits.filter((v) =>
+    ["new", "confirmed"].includes(v.status) && Date.parse(v.end_at) > d.now
+  );
   function pause(m: Data["masters"][number], day: string) {
     const h = d.shifts.find((s) => s.mid === m.id && s.day === day);
     if (
@@ -154,6 +178,22 @@ export default function Desk({ data: d }: { data: Data }) {
         {tab === 0 && (
           <>
             <div className="row">
+              <button className="btn small soft" onClick={() => A(!allActive)}>
+                {allActive ? "К расписанию" : "Все активные записи"} · {activeVisits.length}
+              </button>
+            </div>
+            {allActive ? (
+              <div className="stack">
+                {!activeVisits.length && <p>Активных записей нет.</p>}
+                {activeVisits.map((v) => (
+                  <article key={v.id} className="bar">
+                    <div><b>{v.title}</b><p>{stamp(v.start_at, d.zone)} · {v.name} · {team.find((m) => m.id === v.mid)?.name || v.master_name}</p></div>
+                    <button className="btn small" onClick={() => openVisit(v.id)}>Открыть</button>
+                  </article>
+                ))}
+              </div>
+            ) : <>
+            <div className="row">
               <input
                 aria-label="Дата"
                 type="date"
@@ -200,7 +240,8 @@ export default function Desk({ data: d }: { data: Data }) {
                             dateOf(new Date(v.start_at), d.zone) === day,
                         )
                         .map((v) => (
-                          <div className="entry" key={v.id}>
+                          <div className={"entry" + (selectedVisit === v.id ? " selectedEntry" : "")}
+                            id={"visit-" + v.id} tabIndex={-1} key={v.id}>
                             <Badge
                               label={statuses[v.status]}
                               status={
@@ -279,6 +320,7 @@ export default function Desk({ data: d }: { data: Data }) {
                 </div>
               </section>
             ))}
+            </>}
           </>
         )}
         {tab === 1 && (
@@ -537,6 +579,11 @@ export default function Desk({ data: d }: { data: Data }) {
                     {team.find((m) => m.id === a.mid)?.name} ·{" "}
                     {stamp(a.created, d.zone)}
                   </p>
+                  {a.visit_id && d.visits.some((v) => v.id === a.visit_id) && (
+                    <button className="btn small soft" onClick={() => openVisit(a.visit_id!)}>
+                      Перейти к записи
+                    </button>
+                  )}
                 </div>
               </article>
             ))}
