@@ -1,3 +1,4 @@
+import { icons } from "./icons";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { sql as s, SQL } from "drizzle-orm";
@@ -289,6 +290,27 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     return;
   }
   check(u.role === "admin");
+  if (a === "contacts") {
+    const p = z
+      .object({
+        address: z.string().trim().max(250),
+        phone: z
+          .string()
+          .trim()
+          .regex(/^(?:[+0-9 ()-]{6,30})?$/)
+          .refine((v) => !v || v.replace(/\D/g, "").length >= 6),
+        email: z
+          .string()
+          .trim()
+          .max(254)
+          .pipe(z.email().or(z.literal(""))),
+      })
+      .parse(b);
+    await q(
+      s`insert into contacts(address,phone,email) values(${p.address},${p.phone},${p.email}) on conflict(singleton) do update set address=excluded.address,phone=excluded.phone,email=excluded.email`,
+    );
+    return;
+  }
   if (a === "policy") {
     const p = z
       .object({
@@ -349,6 +371,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
         id: id.optional(),
         mid: id,
         title: name,
+        icon: z.enum(icons).default("auto"),
         price: z.coerce.number().int().min(0).max(1000000),
         minutes: id.max(720),
         gap: minute,
@@ -357,11 +380,11 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
       .parse(b);
     if (p.id)
       await q(
-        s`update offers set title=${p.title},price=${p.price},minutes=${p.minutes},gap=${p.gap},active=${p.active} where id=${p.id} and mid=${p.mid}`,
+        s`update offers set icon=${p.icon},title=${p.title},price=${p.price},minutes=${p.minutes},gap=${p.gap},active=${p.active} where id=${p.id} and mid=${p.mid}`,
       );
     else
       await q(
-        s`insert into offers(mid,title,price,minutes,gap) values(${p.mid},${p.title},${p.price},${p.minutes},${p.gap})`,
+        s`insert into offers(mid,title,price,minutes,gap,icon) values(${p.mid},${p.title},${p.price},${p.minutes},${p.gap},${p.icon})`,
       );
     return;
   }

@@ -17,6 +17,7 @@ export type Master = {
   active: boolean;
 };
 export type Offer = {
+  icon?: import("../icons").IconKey | null;
   id: number;
   mid: number;
   title: string;

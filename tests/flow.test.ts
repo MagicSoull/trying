@@ -1,3 +1,4 @@
+import { salonHours } from "../src/hours";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -7,12 +8,37 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "@playwright/test";
 import { hash, token } from "../src/db";
+test("Часы студии", () => {
+  const m = {
+    id: 1,
+    active: true,
+    opens: 600,
+    closes: 1080,
+    days: [1, 2, 3, 4, 5],
+  };
+  assert.equal(salonHours([m], []), "Пн–Пт, 10:00–18:00");
+  assert.equal(
+    salonHours(
+      [m, { ...m, id: 2, days: [1, 2, 3, 4, 5, 6], closes: 1200 }],
+      [],
+    ),
+    "Пн–Сб, 10:00–20:00",
+  );
+  assert.match(
+    salonHours(
+      [m],
+      [{ mid: 1, day: "2027-01-03", opens: 540, closes: 780, offday: false }],
+    ),
+    /09:00–13:00/,
+  );
+});
 test("Вход, расписание, права и запись", async (t) => {
   const db = await PGlite.create({ extensions: { btree_gist } });
   for (const f of [
     "scripts/001.sql",
     "scripts/002.sql",
     "scripts/003.sql",
+    "scripts/004.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -297,7 +323,38 @@ test("Вход, расписание, права и запись", async (t) => 
         .getByText("Стрижка и укладка", { exact: true })
         .first()
         .waitFor({ timeout: 4000 });
+      const form = page.locator(".editCard").last();
+      await form.locator("[name=title]").fill("Пробная услуга");
+      await form.getByLabel("Цена в рублях").fill("3500");
+      assert.match(
+        await form.getByLabel("Цена в рублях").inputValue(),
+        /3\s500/,
+      );
+      await form.getByRole("radio", { name: "Сердце" }).check();
+      await form.getByRole("button", { name: "Сохранить" }).click();
+      await page
+        .getByRole("heading", { name: "Пробная услуга" })
+        .waitFor({ timeout: 4000 });
+      await page.getByRole("button", { name: "Контакты", exact: true }).click();
+      await page.getByLabel("Адрес").fill("Пример адреса");
+      await page.getByRole("button", { name: "Сохранить" }).click();
+      await page
+        .getByText("Сохранено", { exact: true })
+        .waitFor({ timeout: 4000 });
+      await page.goto(origin + "/contacts");
+      assert.match(await page.locator("main").innerText(), /Пример адреса/);
+      await page.goto(origin + "/services");
+      await page
+        .locator(".service")
+        .filter({ hasText: "Пробная услуга" })
+        .locator(".lucide-heart")
+        .waitFor({ timeout: 4000 });
       await page.goto(origin + "/portfolio");
+      await page.getByRole("button", { name: "Следующая работа" }).click();
+      assert.equal(
+        await page.locator(".slideControls span").first().textContent(),
+        "2 / 2",
+      );
       await page.locator(".thumb").first().click();
       await page.locator("dialog").waitFor({ timeout: 4000 });
       await page.keyboard.press("Escape");

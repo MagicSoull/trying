@@ -672,3 +672,131 @@ article.professional {
     margin: 0;
   }
 }
+.iconPicker {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.iconPicker legend {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.iconPicker label {
+  position: relative;
+  cursor: pointer;
+}
+.iconPicker input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+.iconPicker span,
+.slideControls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  color: var(--blue);
+  background: var(--pale);
+  border-radius: 12px;
+}
+.iconPicker input:checked + span,
+.slideControls button:hover {
+  background: var(--blue);
+  color: white;
+}
+.iconPicker input:focus-visible + span {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.rubles {
+  position: relative;
+}
+.rubles b {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.rubles input {
+  padding-right: 30px;
+}
+.portfolioSlider {
+  width: 100%;
+  margin: auto;
+  text-align: center;
+  min-width: 0;
+}
+.portfolioSlider .thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(280px, 48vw, 560px);
+  background: var(--pale);
+  touch-action: pan-y;
+}
+.portfolioSlider .thumb img {
+  position: absolute;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  inset: 0;
+  border-radius: 0;
+  transform: none;
+}
+.portfolioSlider .thumb .slideBg {
+  filter: blur(30px);
+  object-fit: cover;
+  opacity: 0.5;
+  transform: scale(1.2);
+}
+.portfolioSlider .thumb svg {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  background: white;
+  padding: 9px;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  color: var(--blue);
+}
+.slideControls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  margin: 16px auto;
+  font-variant-numeric: tabular-nums;
+}
+.masterPanel .portfolioSlider {
+  max-width: 440px;
+}
+.masterPanel .portfolioSlider .thumb {
+  height: 320px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slideImage {
+    animation: appear 0.24s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.35;
+      translate: 12px 0;
+    }
+  }
+}
+@media (min-width: 901px) {
+  .desk .editCard {
+    grid-template-columns: 2fr minmax(130px, 1fr) 1fr 1fr auto auto;
+  }
+}

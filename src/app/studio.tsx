@@ -1,11 +1,9 @@
 "use client";
+import { serviceIcon, Portfolio } from "./catalog";
 import Link from "next/link";
 import {
-  Flower2,
   ArrowUpRight,
-  Scissors,
   UserRound,
-  Sparkles,
   Menu,
   X,
   CalendarDays,
@@ -91,7 +89,9 @@ function Contacts({ d }: { d: Data }) {
         <Clock3 />
         <div>
           <b>Время работы</b>
-          <p>{d.hours || "По предварительной записи"}</p>
+          <p className="whitespace-pre-line">
+            {d.hours || "По предварительной записи"}
+          </p>
         </div>
       </div>
     </article>
@@ -100,8 +100,7 @@ function Contacts({ d }: { d: Data }) {
 export default function Studio({ data: d }: { data: Data }) {
   const [selected, selectVisit] = useState(0),
     [changing, setChanging] = useState(false),
-    [error, setError] = useState(""),
-    [slide, show] = useState(-1);
+    [error, setError] = useState("");
   const [open, set] = useState(false);
   const { page: p, user: u } = d,
     id = Number(p.split("/")[1]),
@@ -239,11 +238,7 @@ export default function Studio({ data: d }: { data: Data }) {
             </div>
             <div className="cards">
               {list.slice(0, home ? 3 : undefined).map((o) => {
-                const Icon = /маникюр/i.test(o.title)
-                  ? Flower2
-                  : /стриж/i.test(o.title)
-                    ? Scissors
-                    : Sparkles;
+                const Icon = serviceIcon(o);
                 return (
                   <Link
                     className="service"
@@ -279,52 +274,7 @@ export default function Studio({ data: d }: { data: Data }) {
                 </Link>
               )}
             </div>
-            <div className={works.length === 2 ? "grid2" : "cards"}>
-              {works.slice(0, home ? 6 : undefined).map((w) => (
-                <button
-                  className="thumb"
-                  key={w.id}
-                  onClick={() => show(works.indexOf(w))}
-                >
-                  <img
-                    className="work"
-                    src={d.media + w.key}
-                    alt="Посмотреть работу"
-                  />
-                </button>
-              ))}
-            </div>
-            {slide >= 0 && (
-              <dialog
-                className="viewer"
-                ref={(el) => {
-                  if (el && !el.matches(":modal")) {
-                    el.showModal();
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowRight") show((slide + 1) % works.length);
-                  if (e.key === "ArrowLeft")
-                    show((slide + works.length - 1) % works.length);
-                }}
-                onCancel={() => show(-1)}
-              >
-                <img alt="Работа мастера" src={d.media + works[slide].key} />
-                <div className="bar">
-                  <button
-                    onClick={() =>
-                      show((slide + works.length - 1) % works.length)
-                    }
-                  >
-                    ← Назад
-                  </button>
-                  <button onClick={() => show(-1)}>Закрыть</button>
-                  <button onClick={() => show((slide + 1) % works.length)}>
-                    Далее →
-                  </button>
-                </div>
-              </dialog>
-            )}
+            <Portfolio works={works} media={d.media} />
             {!works.length && <p>Здесь появятся фотографии работ.</p>}
           </section>
         )}

@@ -1,3 +1,5 @@
+import { salonHours } from "../../hours";
+import type { Data } from "../shared";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { sql as s } from "drizzle-orm";
@@ -79,6 +81,16 @@ export default async function Page({ params }: Props) {
   const [policy] = await execute(
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
+  const [contact] = await execute(s`select address,phone,email from contacts`);
+  const exceptions = ["contacts", "booking", "admin"].includes(page)
+    ? await execute(
+        s`select mid,day::text as "day",opens,closes,offday from shifts where day >= (now() at time zone ${zone})::date`,
+      )
+    : [];
+  const hours = salonHours(
+    masters as Data["masters"],
+    exceptions as Data["shifts"],
+  );
   const data = JSON.parse(
     JSON.stringify({
       page,
@@ -94,10 +106,10 @@ export default async function Page({ params }: Props) {
       user: u && { id: u.id, name: u.name, mid: u.mid, admin: full },
       zone,
       media: process.env.MEDIA_URL || "",
-      address: process.env.ADDRESS,
-      phone: process.env.PHONE,
-      email: process.env.CONTACT_EMAIL,
-      hours: process.env.OPENING_HOURS,
+      address: contact?.address ?? process.env.ADDRESS,
+      phone: contact?.phone ?? process.env.PHONE,
+      email: contact?.email ?? process.env.CONTACT_EMAIL,
+      hours,
     }),
   );
   return admin && u ? <Desk data={data} /> : <Studio data={data} />;

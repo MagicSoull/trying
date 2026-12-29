@@ -8,6 +8,7 @@ for (const path of [
   "scripts/001.sql",
   "scripts/002.sql",
   "scripts/003.sql",
+  "scripts/004.sql",
   "tests/seed.sql",
 ])
   await db.exec(readFileSync(path, "utf8"));

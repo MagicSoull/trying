@@ -37,7 +37,6 @@ const child = spawn(
       ADDRESS: "Москва, ул. Цветочная, 12",
       PHONE: "+7 (000) 000-00-00",
       CONTACT_EMAIL: "studio@example.com",
-      OPENING_HOURS: "Пн–Сб, 10:00–20:00",
       MEDIA_URL: "",
       S3_BUCKET: "",
     },

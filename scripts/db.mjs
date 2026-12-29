@@ -6,7 +6,7 @@ await db.connect();
 try {
   await db.query("begin");
   await db.query(readFileSync("scripts/001.sql", "utf8"));
-  await db.query(readFileSync('scripts/002.sql','utf8'));await db.query(readFileSync('scripts/003.sql','utf8'));const [action, id] = process.argv.slice(2);
+  await db.query(readFileSync('scripts/002.sql','utf8'));await db.query(readFileSync('scripts/003.sql','utf8'));await db.query(readFileSync('scripts/004.sql','utf8'));const [action, id] = process.argv.slice(2);
   if (action === "admin") {
     if (
       !/^\d+$/.test(id) ||

@@ -1,4 +1,5 @@
 "use client";
+import { IconPicker, Portfolio, Rubles } from "./catalog";
 import { useRouter } from "next/navigation";
 import { Bell, CalendarClock } from "lucide-react";
 import { useState, FormEvent } from "react";
@@ -24,6 +25,7 @@ const tabs = [
   "Мастера",
   "Услуги",
   "Клиенты",
+  "Контакты",
 ];
 export default function Desk({ data: d }: { data: Data }) {
   const u = d.user!,
@@ -107,7 +109,7 @@ export default function Desk({ data: d }: { data: Data }) {
           <button onClick={() => send("logout")}>Выйти</button>
         </div>
         <div className="row">
-          {tabs.slice(0, u.admin ? 7 : 4).map((t, i) => (
+          {tabs.slice(0, u.admin ? tabs.length : 4).map((t, i) => (
             <button
               className={tab === i ? "btn small" : "btn small soft"}
               key={t}
@@ -589,26 +591,14 @@ export default function Desk({ data: d }: { data: Data }) {
                       />
                       {save}
                     </form>
-                    <div className="row">
-                      {d.works
-                        .filter((w) => w.mid === m.id)
-                        .map((w) => (
-                          <button
-                            key={w.id}
-                            onClick={() =>
-                              confirm("Убрать из портфолио?") &&
-                              send("remove", w.id)
-                            }
-                          >
-                            <img
-                              width={100}
-                              src={d.media + w.key}
-                              alt="Работа"
-                            />
-                            Убрать
-                          </button>
-                        ))}
-                    </div>
+                    <Portfolio
+                      media={d.media}
+                      works={d.works.filter((w) => w.mid === m.id)}
+                      remove={(id) => {
+                        if (confirm("Убрать работу из портфолио?"))
+                          send("remove", id);
+                      }}
+                    />
                   </>
                 )}
               </details>
@@ -636,6 +626,7 @@ export default function Desk({ data: d }: { data: Data }) {
                 className="editCard"
                 onSubmit={submit("offer", o ? { id: o.id, mid: o.mid } : {})}
               >
+                <IconPicker value={o?.icon} />
                 <input type="hidden" name="mid" value={filter} />
                 <input
                   name="title"
@@ -643,15 +634,7 @@ export default function Desk({ data: d }: { data: Data }) {
                   defaultValue={o?.title}
                   required
                 />
-                <label>
-                  Цена ₽
-                  <input
-                    type="number"
-                    name="price"
-                    defaultValue={o?.price}
-                    required
-                  />
-                </label>
+                <Rubles value={o?.price} />
                 <label>
                   Минуты
                   <input
@@ -683,6 +666,53 @@ export default function Desk({ data: d }: { data: Data }) {
               </form>
             </article>
           ))}
+        {tab === 7 && u.admin && (
+          <div className="grid2">
+            <article>
+              <form className="stack" onSubmit={submit("contacts")}>
+                <h3>Контакты студии</h3>
+                <label>
+                  Адрес
+                  <input
+                    name="address"
+                    maxLength={250}
+                    defaultValue={d.address}
+                  />
+                </label>
+                <label>
+                  Телефон
+                  <input
+                    type="tel"
+                    name="phone"
+                    maxLength={30}
+                    defaultValue={d.phone}
+                  />
+                </label>
+                <label>
+                  Электронная почта
+                  <input
+                    type="email"
+                    name="email"
+                    maxLength={254}
+                    defaultValue={d.email}
+                  />
+                </label>
+                {save}
+              </form>
+            </article>
+            <article>
+              <h3>Время работы</h3>
+              <p className="whitespace-pre-line">{d.hours}</p>
+              <p>
+                Рассчитывается по графикам активных мастеров с учётом отдельных
+                смен.
+              </p>
+              <button className="btn soft" onClick={() => T(2)}>
+                Изменить график
+              </button>
+            </article>
+          </div>
+        )}
         {tab === 6 &&
           d.clients.map((c) => {
             const vs = d.visits.filter((v) => v.uid === c.id);
