@@ -297,7 +297,11 @@ export default function Studio({ data: d }: { data: Data }) {
           <section className="narrow">
             <h2>Онлайн-запись</h2>
             <article>
-              <Booking d={d} />
+              {d.configured ? (
+                <Booking d={d} />
+              ) : (
+                <p>Онлайн-запись пока недоступна.</p>
+              )}
             </article>
             <h3 className="subhead">Контакты студии</h3>
             <Contacts d={d} />

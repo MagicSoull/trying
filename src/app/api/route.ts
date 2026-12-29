@@ -16,6 +16,7 @@ import {
   Fault,
   id,
 } from "../../db";
+import { botConfig, configureBot, equalSecret, type Bot } from "../../telegram";
 import sharp from "sharp";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,22 +37,23 @@ const json = (data: unknown = { ok: true }, status = 200) =>
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
-async function telegram(method: string, data: object) {
-  const r = await fetch(
-    `https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(data),
-      signal: AbortSignal.timeout(6000),
-    },
-  );
+async function telegram(bot: Bot, method: string, data: object) {
+  const r = await fetch(`https://api.telegram.org/bot${bot.token}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(6000),
+  });
   check(r.ok, "Telegram недоступен", 502);
 }
 async function webhook(req: NextRequest) {
+  const bot = await botConfig(run);
   check(
-    env.WEBHOOK_SECRET &&
-      req.headers.get("x-telegram-bot-api-secret-token") === env.WEBHOOK_SECRET,
+    bot &&
+      equalSecret(
+        req.headers.get("x-telegram-bot-api-secret-token") || "",
+        bot.secret,
+      ),
   );
   const { message: m, callback_query: c } = await req.json();
   if (m?.chat?.type === "private" && m.text?.startsWith("/start ")) {
@@ -64,7 +66,7 @@ async function webhook(req: NextRequest) {
         )
       ).length
     )
-      await telegram("sendMessage", {
+      await telegram(bot, "sendMessage", {
         chat_id: m.chat.id,
         text: "Войти в Лазурь? Подтвердите, только если сами открыли сайт и запросили вход. Никому не пересылайте ссылку.",
         reply_markup: {
@@ -79,7 +81,7 @@ async function webhook(req: NextRequest) {
     const result = await run(
       s`update tickets set tg=${String(c.from.id)},name=${[c.from.first_name, c.from.last_name].filter(Boolean).join(" ").slice(0, 70)} where token=${hash(c.data)} and expires>now() and tg is null returning token`,
     );
-    await telegram("answerCallbackQuery", {
+    await telegram(bot, "answerCallbackQuery", {
       callback_query_id: c.id,
       text: result.length ? "Вернитесь на сайт" : "Ссылка недействительна",
       show_alert: true,
@@ -115,13 +117,19 @@ export async function POST(req: NextRequest) {
         ? req.headers.get("x-vercel-forwarded-for") || "shared"
         : "local") +
         ":" +
-        (a === "start" ? "login" : a === "finish" ? "poll" : "api"),
+        (a === "setupBot"
+          ? "setup"
+          : a === "start"
+            ? "login"
+            : a === "finish"
+              ? "poll"
+              : "api"),
     );
     const [rate] = await run(
       s`insert into limits values(${k},1,now()+interval '60 seconds') on conflict(k) do update set n=case when limits.until_at<now() then 1 else limits.n+1 end,until_at=case when limits.until_at<now() then now()+interval '60 seconds' else limits.until_at end returning n`,
     );
     check(
-      Number(rate.n) <= (a === "start" ? 10 : 150),
+      Number(rate.n) <= (a === "setupBot" ? 5 : a === "start" ? 10 : 150),
       "Подождите минуту",
       429,
     );
@@ -142,11 +150,8 @@ export async function POST(req: NextRequest) {
       );
     }
     if (a === "start") {
-      check(
-        env.BOT_TOKEN && env.BOT_NAME && env.WEBHOOK_SECRET,
-        "Вход через Telegram пока недоступен",
-        503,
-      );
+      const bot = await botConfig(run);
+      check(bot, "Вход через Telegram пока недоступен", 503);
       const secret = token(),
         key = token();
       await run(
@@ -158,7 +163,7 @@ export async function POST(req: NextRequest) {
         s`insert into tickets(token,browser,expires) values(${hash(key)},${hash(secret)},now()+interval '5 minutes')`,
       );
       jar.set("browser", secret, { ...opts, maxAge: 300 });
-      return json({ url: `https://t.me/${env.BOT_NAME}?start=${key}` });
+      return json({ url: `https://t.me/${bot.name}?start=${key}` });
     }
     if (a === "finish") {
       check(browser, "Ссылка истекла", 401);
@@ -171,6 +176,9 @@ export async function POST(req: NextRequest) {
         if (!ticket) return false;
         const [user] = await q(
           s`insert into users(tg,name) values(${ticket.tg},${ticket.name}) on conflict(tg) do update set name=case when users.renamed then users.name else excluded.name end returning id`,
+        );
+        await q(
+          s`update users set role='admin' where id=${user.id} and tg in (select tg from admin_ids)`,
         );
         await q(s`delete from sessions where token=${hash(sid)}`);
         await q(
@@ -187,6 +195,15 @@ export async function POST(req: NextRequest) {
     if (a === "logout") {
       await run(s`delete from sessions where token=${hash(sid)}`);
       jar.delete("sid");
+      return json();
+    }
+    if (a === "setupBot" || a === "configureBot") {
+      await db.transaction(async (tx) => {
+        const q = runner(tx);
+        const u = await actor(q, sid);
+        if (a === "configureBot") check(u?.role === "admin");
+        await configureBot(q, b, a === "setupBot" ? null : u!.id);
+      });
       return json();
     }
     if (upload) {
@@ -286,7 +303,8 @@ export async function POST(req: NextRequest) {
             console.warn("Media cleanup failed");
           }
         }
-        if (!env.BOT_TOKEN) return;
+        const bot = await botConfig(run);
+        if (!bot) return;
         for (const item of deliveries) {
           const masterName = "masterName" in item ? item.masterName : "";
           const recipients = await run(
@@ -295,7 +313,7 @@ export async function POST(req: NextRequest) {
           await Promise.all(
             recipients.map(async (r) => {
               try {
-                await telegram("sendMessage", {
+                await telegram(bot, "sendMessage", {
                   chat_id: r.tg,
                   text:
                     "Лазурь · " +

@@ -1,4 +1,5 @@
 "use client";
+import { TelegramSetup } from "./telegram-settings";
 import { IconPicker, Portfolio, Rubles } from "./catalog";
 import { useRouter } from "next/navigation";
 import { Bell, CalendarClock } from "lucide-react";
@@ -29,6 +30,7 @@ const tabs = [
   "Контакты",
   "Оформление",
   "Портфолио",
+  "Telegram",
 ];
 export default function Desk({ data: d }: { data: Data }) {
   const u = d.user!,
@@ -705,6 +707,12 @@ export default function Desk({ data: d }: { data: Data }) {
               </form>
             </article>
           ))}
+        {tab === 10 && u.admin && (
+          <article className="stack">
+            <h3>Telegram и администраторы</h3>
+            <TelegramSetup settings={d.telegram} />
+          </article>
+        )}
         {tab === 8 && u.admin && (
           <div className="grid2">
             <article>

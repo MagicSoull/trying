@@ -65,7 +65,7 @@ export function available(oid: number, date: string, ignore = 0) {
 select m.id mid,m.name master_name,o.id oid,title,price,minutes,gap,x,
 (${date}::date+x*interval '1 minute') at time zone ${zone} t
 from offers o join masters m on o.mid=m.id left join shifts h on h.mid=m.id and h.day=${date}::date cross join policy p cross join lateral generate_series(coalesce(h.opens,m.opens),coalesce(h.closes,m.closes)-minutes-gap,15) x
-where o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and coalesce(not h.offday,extract(isodow from ${date}::date)=any(days)) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
+where exists(select from users where role='admin' and tg is not null) and o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and coalesce(not h.offday,extract(isodow from ${date}::date)=any(days)) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
 select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.id<>${ignore} and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`;
 }
 const when = slot.extend({

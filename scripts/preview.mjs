@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const enabled = existsSync(".env.telegram");
 if (enabled) process.loadEnvFile(".env.telegram");
 const secret = randomBytes(32).toString("hex");
@@ -44,41 +45,5 @@ const child = spawn(
 );
 child.on("exit", (code) => process.exit(code ?? 0));
 process.on("exit", () => child.kill());
-if (username) {
-  let offset = 0;
-  while (child.exitCode === null) {
-    try {
-      const r = await fetch(endpoint + "getUpdates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          offset,
-          timeout: 15,
-          allowed_updates: ["message", "callback_query"],
-        }),
-        signal: AbortSignal.timeout(23000),
-      });
-      if (r.status === 409) {
-        console.warn("Бот уже подключён в другом месте");
-        break;
-      }
-      if (!r.ok) throw Error();
-      for (const update of (await r.json()).result) {
-        const res = await fetch("http://127.0.0.1:3180/api?telegram=1", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-telegram-bot-api-secret-token": secret,
-          },
-          body: JSON.stringify(update),
-          redirect: "error",
-        });
-        if (!res.ok && res.status !== 502) throw Error();
-        offset = update.update_id + 1;
-      }
-    } catch {
-      console.warn("Повтор подключения Telegram");
-      await wait(5000);
-    }
-  }
-}
+const { poll } = await import("./poll-telegram.mjs");
+await poll(child, username ? { token: process.env.BOT_TOKEN, secret } : null);

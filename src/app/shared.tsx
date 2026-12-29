@@ -45,6 +45,8 @@ export type Data = {
     hero_text: string;
     hero_image: string | null;
   };
+  telegram?: { name: string; admins: string[]; encryptionReady: boolean };
+  configured?: boolean;
   page: string;
   now: number;
   masters: Master[];

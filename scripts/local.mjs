@@ -12,6 +12,7 @@ for (const path of [
   "scripts/005.sql",
   "scripts/006.sql",
   "scripts/007.sql",
+  "scripts/008.sql",
   "tests/seed.sql",
 ])
   await db.exec(readFileSync(path, "utf8"));
@@ -24,6 +25,9 @@ for (const tg of new Set(
     [tg],
   );
 }
+await db.exec(
+  "insert into admin_ids(tg) select tg from users where role='admin' and tg is not null on conflict do nothing",
+);
 if (process.env.LOCAL_PREVIEW)
   await db.exec(readFileSync("tests/visits.sql", "utf8"));
 await new PGLiteSocketServer({ db, port, host: "127.0.0.1" }).start();

@@ -6,6 +6,7 @@ import { sql as s } from "drizzle-orm";
 import { actor, run, staff, zone } from "../../db";
 import Studio from "../studio";
 import Desk from "../desk";
+import { TelegramSetup } from "../telegram-settings";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ path?: string[] }> };
 export async function generateMetadata({ params }: Props) {
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: Props) {
   return {
     title: brand?.name || "Лазурь",
     robots: {
-      index: !["admin", "profile", "booking"].includes(
+      index: !["admin", "profile", "booking", "setup"].includes(
         (await params).path?.[0] || "",
       ),
     },
@@ -23,6 +24,28 @@ export async function generateMetadata({ params }: Props) {
 }
 export default async function Page({ params }: Props) {
   const page = (await params).path?.join("/") || "";
+  if (page === "setup") {
+    const [state] = process.env.DATABASE_URL
+      ? await run(
+          s`select exists(select from users where role='admin' and tg is not null) present`,
+        )
+      : [];
+    return state?.present ? (
+      <main className="wrap narrow">
+        <article>
+          <h2>Настройка завершена</h2>
+          <p>Откройте /admin для управления.</p>
+        </article>
+      </main>
+    ) : (
+      <main className="wrap narrow">
+        <article>
+          <h2>Первичная настройка</h2>
+          <TelegramSetup initial />
+        </article>
+      </main>
+    );
+  }
   if (
     ![
       "",
@@ -85,6 +108,15 @@ export default async function Page({ params }: Props) {
   const [policy] = await execute(
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
+  const [adminState] = await execute(
+    s`select exists(select from admin_ids) or exists(select from users where role='admin') present`,
+  );
+  const adminIds = full
+    ? await execute(s`select tg from admin_ids order by tg`)
+    : [];
+  const [bot] = full
+    ? await execute(s`select bot_name from telegram_settings`)
+    : [];
   const [branding] = await execute(
     s`select name,logo,hero_title,hero_accent,hero_text,hero_image from branding`,
   );
@@ -100,6 +132,16 @@ export default async function Page({ params }: Props) {
   );
   const data = JSON.parse(
     JSON.stringify({
+      configured: !!adminState?.present,
+      telegram: full
+        ? {
+            name: bot?.bot_name || process.env.BOT_NAME || "",
+            admins: adminIds.length ? adminIds.map((a) => String(a.tg)) : [],
+            encryptionReady: /^[a-f0-9]{64}$/i.test(
+              process.env.CONFIG_ENCRYPTION_KEY || "",
+            ),
+          }
+        : undefined,
       branding: branding ?? {
         name: "Лазурь",
         logo: null,

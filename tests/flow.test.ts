@@ -42,6 +42,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/005.sql",
     "scripts/006.sql",
     "scripts/007.sql",
+    "scripts/008.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -82,8 +83,11 @@ test("Вход, расписание, права и запись", async (t) => 
         APP_URL: origin,
         WEBHOOK_SECRET: token(),
         BOT_TOKEN: "test",
+        BOT_NAME: "test_lazur_bot",
         SALON_TZ: "Europe/Moscow",
         PG_MAX: "1",
+        CONFIG_ENCRYPTION_KEY: "a".repeat(64),
+        SETUP_KEY: "b".repeat(64),
         LOCAL_MEDIA_DIR: process.cwd() + "/.next/test-media",
       },
     },
@@ -491,4 +495,40 @@ test("Вход, расписание, права и запись", async (t) => 
       await browser.close();
     }
   }
+  const credentials = {
+    token: "12345:abcdefghijklmnopqrstuvwxyz",
+    admins: ["2"],
+  };
+  assert.equal((await post("configureBot", credentials)).status, 403);
+  assert.equal(
+    (await post("setupBot", { ...credentials, setupKey: "wrong" })).status,
+    403,
+  );
+  assert.equal(
+    (await post("configureBot", { ...credentials, admins: [] }, admin)).status,
+    400,
+  );
+  assert.equal(
+    (await post("configureBot", { ...credentials, admins: ["1"] }, admin))
+      .status,
+    400,
+  );
+  assert.equal((await post("configureBot", credentials, admin)).status, 200);
+  const stored = (
+    await db.query<{ credentials: string }>(
+      "select credentials from telegram_settings",
+    )
+  ).rows[0].credentials;
+  assert.ok(!stored.includes(credentials.token));
+  assert.match((await post("start", {})).body.url, /test_lazur_bot/);
+  await db.exec(
+    "update users set role='client' where role='admin';delete from admin_ids",
+  );
+  assert.deepEqual((await post("slots", p)).body, []);
+  assert.equal(
+    (await post("setupBot", { ...credentials, setupKey: "b".repeat(64) }))
+      .status,
+    200,
+  );
+  assert.equal((await db.query("select * from admin_ids")).rows.length, 1);
 });
