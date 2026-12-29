@@ -149,6 +149,11 @@ export default function Studio({ data: d }: { data: Data }) {
           <Logo d={d} />
           <nav className={open ? "show" : ""}>{links}</nav>
           <div className="row">
+            {u?.admin && (
+              <Link href="/admin" className="btn small soft">
+                Админ
+              </Link>
+            )}
             <Link
               className="account"
               aria-label="Личный кабинет"

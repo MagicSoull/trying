@@ -3,6 +3,7 @@
 .next/
 .next-recovery/
 .next-maps/
+.next-admin/
 node_modules/
 .vercel/
 coverage/

@@ -10,10 +10,15 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "@playwright/test";
 import { hash, token } from "../src/db";
 test("Ссылки на Яндекс Карты", async () => {
-  const map=await mapSettings("https://yandex.ru/maps/?ll=37.62%2C55.75");
-  assert.match(map.widget,/map-widget\/v1/);
-  assert.match((await mapSettings("https://yandex.ru/maps/org/salon/123456789/")).widget,/oid=123456789/);
-  await assert.rejects(mapSettings("https://yandex.ru.evil.example/maps/?ll=1,2"));
+  const map = await mapSettings("https://yandex.ru/maps/?ll=37.62%2C55.75");
+  assert.match(map.widget, /map-widget\/v1/);
+  assert.match(
+    (await mapSettings("https://yandex.ru/maps/org/salon/123456789/")).widget,
+    /oid=123456789/,
+  );
+  await assert.rejects(
+    mapSettings("https://yandex.ru.evil.example/maps/?ll=1,2"),
+  );
   await assert.rejects(mapSettings("https://127.0.0.1/maps/?ll=1,2"));
 });
 test("Часы студии", () => {
@@ -453,6 +458,8 @@ test("Вход, расписание, права и запись", async (t) => 
       await page
         .context()
         .addCookies([{ url: origin, name: "sid", value: admin }]);
+      await page.goto(origin + "/");
+      await page.getByRole("link", { name: "Админ", exact: true }).waitFor();
       await page.goto(origin + "/admin");
       await page
         .getByRole("button", { name: "График", exact: true })

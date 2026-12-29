@@ -163,7 +163,12 @@ export default async function Page({ params }: Props) {
       visits,
       alerts,
       clients,
-      user: u && { id: u.id, name: u.name, mid: u.mid, admin: full },
+      user: u && {
+        id: u.id,
+        name: u.name,
+        mid: u.mid,
+        admin: u.role === "admin",
+      },
       zone,
       media: process.env.LOCAL_MEDIA_DIR
         ? "/api/media/"
