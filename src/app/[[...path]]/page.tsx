@@ -70,9 +70,21 @@ export default async function Page({ params }: Props) {
         s`select id,name,phone,notes from users where exists(select from visits where uid=users.id) order by name`,
       )
     : [];
+  const shifts =
+    admin && u
+      ? await run(
+          s`select mid,day::text as "day",opens,closes,offday from shifts where ${!!full} or mid=${u.mid}`,
+        )
+      : [];
+  const [policy] = await execute(
+    s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
+  );
   const data = JSON.parse(
     JSON.stringify({
       page,
+      now: Number(policy?.millis ?? 0),
+      policy,
+      shifts,
       masters,
       offers,
       works,

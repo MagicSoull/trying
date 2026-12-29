@@ -59,13 +59,13 @@ const name = z.string().trim().min(1).max(70);
 const day = z.iso.date();
 const minute = z.coerce.number().int().min(0).max(1439).multipleOf(15);
 export const slot = z.object({ oid: id, date: day });
-export function available(oid: number, date: string) {
+export function available(oid: number, date: string, ignore = 0) {
   return s`with times as (
 select m.id mid,o.id oid,title,price,minutes,gap,x,
 (${date}::date+x*interval '1 minute') at time zone ${zone} t
-from offers o join masters m on o.mid=m.id cross join lateral generate_series(opens,closes-minutes-gap,15) x
-where o.id=${oid} and o.active and m.active and extract(isodow from ${date}::date)=any(days) and ${date}::date <= (now() at time zone ${zone})::date+90)
-select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`;
+from offers o join masters m on o.mid=m.id left join shifts h on h.mid=m.id and h.day=${date}::date cross join policy p cross join lateral generate_series(coalesce(h.opens,m.opens),coalesce(h.closes,m.closes)-minutes-gap,15) x
+where o.id=${oid} and o.active and m.active and coalesce(not h.offday,extract(isodow from ${date}::date)=any(days)) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
+select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.id<>${ignore} and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`;
 }
 const when = slot.extend({
   x: minute,
@@ -77,7 +77,7 @@ const when = slot.extend({
     .optional(),
 });
 const alert = (mid: number, body: string) =>
-  s`insert into alerts(mid,body) values(${mid},${body})`;
+  s`insert into alerts(mid,body) values(${mid},${body}) returning id`;
 export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
   if (a === "book" || a === "move") {
     const p = when.parse(b);
@@ -86,7 +86,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     );
     check(offer, "Услуга недоступна", 409);
     const mid = Number(offer.mid);
-    if (p.guest || a === "move") scope(u, mid);
+    if (p.guest) scope(u, mid);
     await q(s`select id from masters where id=${mid} for update`);
     if (
       a === "book" &&
@@ -97,13 +97,24 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
       ).length
     )
       return;
+    if (a === "book" && !p.guest) {
+      await q(s`select id from users where id=${u.id} for update`);
+      const [n] = await q(
+        s`select count(*) n from visits where uid=${u.id} and status in ('new','confirmed') and end_at>now()`,
+      );
+      check(
+        Number(n.n) < 4,
+        "У вас уже 4 активные записи. Отмените одну или перенесите её в личном кабинете.",
+        409,
+      );
+    }
     let old = 0;
     if (a === "move") {
       old = z.object({ id }).parse(b).id;
       check(
         (
           await q(
-            s`update visits set status='cancel' where id=${old} and mid=${mid} and oid=${p.oid} and status in ('new','confirmed') returning id`,
+            s`update visits set status='cancel' where id=${old} and mid=${mid} and oid=${p.oid} and (${u.role === "admin" || (u.role === "master" && u.mid === mid)} or (uid=${u.id} and start_at>now())) and status in ('new','confirmed') returning id`,
           )
         ).length,
         "Нельзя перенести",
@@ -134,30 +145,55 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
         s`insert into visits(mid,uid,oid,title,price,minutes,start_at,end_at,request) values(${mid},${uid},${p.oid},${t.title},${t.price},${t.minutes},${start},${end},${p.request})`,
       );
     }
-    await q(
-      alert(
-        mid,
-        `${old ? "Перенос" : "Новая запись"} · ${t.title} · ${p.date} ${clock(p.x)}`,
-      ),
-    );
-    return;
+    return (
+      await q(
+        alert(
+          mid,
+          `${old ? "Перенос" : "Новая запись"} · ${t.title} · ${p.date} ${clock(p.x)}`,
+        ),
+      )
+    )[0].id;
   }
-  check(staff(u));
   if (a === "status") {
     const p = z
       .object({ id, status: z.enum(["confirmed", "done", "cancel"]) })
       .parse(b);
     const [v] = await q(
-      s`select mid,title,start_at from visits where id=${p.id} and status in ('new','confirmed','block') and (status!='block' or ${p.status}='cancel') for update`,
+      s`select mid,title,start_at,uid,start_at>now() future from visits where id=${p.id} and status in ('new','confirmed','block') and (status!='block' or ${p.status}='cancel') for update`,
     );
     check(v, "Запись недоступна", 409);
-    scope(u, Number(v.mid));
+    if (!(p.status === "cancel" && v.uid === u.id && v.future))
+      scope(u, Number(v.mid));
     await q(s`update visits set status=${p.status} where id=${p.id}`);
+    if (!v.uid) return;
+    return (
+      await q(
+        alert(
+          Number(v.mid),
+          `${p.status === "cancel" ? "Отмена" : p.status === "done" ? "Завершено" : "Подтверждено"} · ${v.title} · ${new Date(String(v.start_at)).toLocaleString("ru", { timeZone: zone })}`,
+        ),
+      )
+    )[0].id;
+  }
+  check(staff(u));
+  if (a === "shift" || a === "reset") {
+    const p = z.object({ mid: id, date: day }).parse(b);
+    scope(u, p.mid);
+    await q(s`select id from masters where id=${p.mid} for update`);
+    if (a === "reset") {
+      await q(s`delete from shifts where mid=${p.mid} and day=${p.date}`);
+      return;
+    }
+    const h = z
+      .object({
+        opens: minute,
+        closes: id.max(1440),
+        offday: z.literal("on").optional(),
+      })
+      .parse(b);
+    check(h.opens < h.closes, "Проверьте время", 400);
     await q(
-      alert(
-        Number(v.mid),
-        `${p.status === "cancel" ? "Отмена" : p.status === "done" ? "Завершено" : "Подтверждено"} · ${v.title} · ${new Date(String(v.start_at)).toLocaleString("ru", { timeZone: zone })}`,
-      ),
+      s`insert into shifts values(${p.mid},${p.date},${h.opens},${h.closes},${!!h.offday}) on conflict(mid,day) do update set opens=excluded.opens,closes=excluded.closes,offday=excluded.offday`,
     );
     return;
   }
@@ -200,9 +236,25 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     return;
   }
   check(u.role === "admin");
+  if (a === "policy") {
+    const p = z
+      .object({
+        horizon: z.coerce.number().int().min(0).max(365),
+        from: day.or(z.literal("")),
+        to: day.or(z.literal("")),
+      })
+      .parse(b);
+    check(!p.from || !p.to || p.from <= p.to, "Проверьте период", 400);
+    await q(
+      s`update policy set horizon=${p.horizon},from_day=${p.from || null},to_day=${p.to || null}`,
+    );
+    return;
+  }
   if (a === "note") {
-    const p = z.object({ id, notes: z.string().max(1500) }).parse(b);
-    await q(s`update users set notes=${p.notes} where id=${p.id}`);
+    const p = z.object({ id, name, notes: z.string().max(1500) }).parse(b);
+    await q(
+      s`update users set renamed=renamed or name<>${p.name},name=${p.name},notes=${p.notes} where id=${p.id}`,
+    );
     return;
   }
   if (a === "master") {
@@ -269,4 +321,3 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
 function clock(x: number) {
   return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0");
 }
-

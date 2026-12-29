@@ -9,7 +9,7 @@ import { chromium } from "@playwright/test";
 import { hash, token } from "../src/db";
 test("Вход, расписание, права и запись", async (t) => {
   const db = await PGlite.create({ extensions: { btree_gist } });
-  for (const f of ["scripts/001.sql", "tests/seed.sql"])
+  for (const f of ["scripts/001.sql", "scripts/002.sql", "tests/seed.sql"])
     await db.exec(readFileSync(f, "utf8"));
   const sid = token(),
     admin = token(),
@@ -108,6 +108,47 @@ test("Вход, расписание, права и запись", async (t) => 
     (await post("status", { id: 1, status: "cancel" }, admin)).status,
     200,
   );
+  const book = async (x: number) =>
+    post("book", { ...p, x, request: crypto.randomUUID() });
+  for (const x of [600, 720, 840, 960])
+    assert.equal((await book(x)).status, 200);
+  assert.equal((await book(1080)).status, 409);
+  assert.equal(
+    (await post("move", { ...p, id: 2, x: 1080 }, other)).status,
+    409,
+  );
+  assert.equal(
+    (await post("status", { id: 2, status: "cancel" }, other)).status,
+    403,
+  );
+  assert.equal((await post("move", { ...p, id: 2, x: 1080 })).status, 200);
+  for (const id of [2, 3, 4, 5])
+    assert.equal((await post("status", { id, status: "cancel" })).status, 200);
+  assert.equal(
+    (await post("shift", { mid: 1, date, opens: 720, closes: 1020 }, admin))
+      .status,
+    200,
+  );
+  assert.equal((await post("slots", p)).body[0], 720);
+  assert.equal(
+    (await post("block", { mid: 1, date, x: 765, to: 780 }, admin)).status,
+    200,
+  );
+  assert.equal((await post("slots", p)).body[0], 780);
+  assert.equal(
+    (await post("status", { id: 6, status: "cancel" }, admin)).status,
+    200,
+  );
+  assert.equal((await post("reset", { mid: 1, date }, admin)).status, 200);
+  assert.equal(
+    (await post("policy", { horizon: 0, from: "", to: "" }, admin)).status,
+    200,
+  );
+  assert.deepEqual((await post("slots", p)).body, []);
+  assert.equal(
+    (await post("policy", { horizon: 90, from: "", to: "" }, admin)).status,
+    200,
+  );
   const pair = await Promise.all(
     [sid, other].map((c) =>
       post("book", { ...p, request: crypto.randomUUID() }, c),
@@ -196,6 +237,24 @@ test("Вход, расписание, права и запись", async (t) => 
         await page.getByText("12:00", { exact: true }).click({ timeout: 5000 });
         await page.getByText("Войти через Telegram").waitFor({ timeout: 4000 });
       }
+      await page
+        .context()
+        .addCookies([{ url: origin, name: "sid", value: admin }]);
+      await page.goto(origin + "/admin");
+      await page
+        .getByRole("button", { name: "График", exact: true })
+        .click({ timeout: 5000 });
+      await page.getByText("Период онлайн-записи").waitFor({ timeout: 4000 });
+      await page.getByRole("button", { name: "Услуги", exact: true }).click();
+      await page.getByRole("button", { name: "Мария", exact: true }).click();
+      await page
+        .getByText("Стрижка и укладка", { exact: true })
+        .first()
+        .waitFor({ timeout: 4000 });
+      await page.goto(origin + "/portfolio");
+      await page.locator(".thumb").first().click();
+      await page.locator("dialog").waitFor({ timeout: 4000 });
+      await page.keyboard.press("Escape");
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

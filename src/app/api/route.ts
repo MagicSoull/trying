@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { sql as s } from "drizzle-orm";
 import { z } from "zod";
@@ -71,7 +71,7 @@ async function webhook(req: NextRequest) {
     typeof c.data === "string"
   ) {
     const result = await run(
-      s`update tickets set tg=${String(c.from.id)},name=${String(c.from.first_name).slice(0, 70)} where token=${hash(c.data)} and expires>now() and tg is null returning token`,
+      s`update tickets set tg=${String(c.from.id)},name=${[c.from.first_name, c.from.last_name].filter(Boolean).join(" ").slice(0, 70)} where token=${hash(c.data)} and expires>now() and tg is null returning token`,
     );
     await telegram("answerCallbackQuery", {
       callback_query_id: c.id,
@@ -121,7 +121,19 @@ export async function POST(req: NextRequest) {
     );
     if (a === "slots") {
       const p = slot.parse(b);
-      return json((await run(available(p.oid, p.date))).map((t) => t.x));
+      let ignore = 0;
+      if (b.move) {
+        const uid = await actor(run, sid);
+        check(uid, "Войдите снова", 401);
+        const [old] = await run(
+          s`select id from visits where id=${id.parse(b.move)} and oid=${p.oid} and status in ('new','confirmed') and (uid=${uid.id} or ${uid.role === "admin"} or mid=${uid.mid})`,
+        );
+        check(old);
+        ignore = Number(old.id);
+      }
+      return json(
+        (await run(available(p.oid, p.date, ignore))).map((t) => t.x),
+      );
     }
     if (a === "start") {
       check(
@@ -152,7 +164,7 @@ export async function POST(req: NextRequest) {
         );
         if (!ticket) return false;
         const [user] = await q(
-          s`insert into users(tg,name) values(${ticket.tg},${ticket.name}) on conflict(tg) do update set name=excluded.name returning id`,
+          s`insert into users(tg,name) values(${ticket.tg},${ticket.name}) on conflict(tg) do update set name=case when users.renamed then users.name else excluded.name end returning id`,
         );
         await q(s`delete from sessions where token=${hash(sid)}`);
         await q(
@@ -210,12 +222,26 @@ export async function POST(req: NextRequest) {
       );
       return json();
     }
-    await db.transaction(async (tx) => {
+    const notice = await db.transaction(async (tx) => {
       const q = runner(tx),
         u = await actor(q, sid);
       check(u, "Войдите снова", 401);
-      await mutate(q, u, a, b);
+      return mutate(q, u, a, b);
     });
+    if (notice && env.BOT_TOKEN)
+      after(async () => {
+        const recipients = await run(
+          s`select u.tg,m.name,a.body from alerts a join masters m on m.id=a.mid cross join users u where a.id=${notice} and u.role='admin' and u.tg is not null`,
+        );
+        await Promise.allSettled(
+          recipients.map((r) =>
+            telegram("sendMessage", {
+              chat_id: r.tg,
+              text: "Лазурь · " + r.name + "\n" + r.body,
+            }),
+          ),
+        );
+      });
     return json();
   } catch (e) {
     if (e instanceof Fault) return json({ error: e.message }, e.status);

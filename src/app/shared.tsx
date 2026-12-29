@@ -34,13 +34,28 @@ export type Visit = Offer & {
 };
 export type Data = {
   page: string;
+  now: number;
   masters: Master[];
   offers: Offer[];
   works: { id: number; mid: number; key: string }[];
   visits: Visit[];
   user?: { id: number; name: string; admin: boolean; mid: number };
   clients: { id: number; name: string; phone: string; notes: string }[];
-  alerts: { id: number; body: string; unread: boolean }[];
+  shifts: {
+    mid: number;
+    day: string;
+    opens: number;
+    closes: number;
+    offday: boolean;
+  }[];
+  policy: { horizon: number; start: string | null; finish: string | null };
+  alerts: {
+    mid: number;
+    created: string;
+    id: number;
+    body: string;
+    unread: boolean;
+  }[];
   zone: string;
   media: string;
   address: string;
@@ -163,6 +178,12 @@ export function Login() {
 }
 export function Booking({ d, move }: { d: Data; move?: Visit }) {
   const admin = d.page === "admin";
+  const today = dateOf(new Date(d.now), d.zone);
+  const minDay =
+    d.policy?.start && d.policy.start > today ? d.policy.start : today;
+  const horizon = add(today, d.policy?.horizon ?? 90);
+  const maxDay =
+    d.policy?.finish && d.policy.finish < horizon ? d.policy.finish : horizon;
   const params = useSearchParams(),
     o = d.offers.find((v) => v.id === Number(params.get("o"))),
     day = params.get("date");
@@ -171,7 +192,7 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
     [date, D] = useState(
       day && day.length === 10 && Number.isFinite(Date.parse(day))
         ? day
-        : dateOf(new Date(), d.zone),
+        : minDay,
     ),
     [x, X] = useState(Number(params.get("x") ?? -1)),
     [slots, S] = useState<number[] | null>(null),
@@ -185,7 +206,7 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
   useEffect(() => {
     if (!oid || !date) return;
     let active = true;
-    api("slots", { oid, date })
+    api("slots", { oid, date, move: move?.id })
       .then((v) => {
         if (active) S(v);
       })
@@ -195,7 +216,7 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
     return () => {
       active = false;
     };
-  }, [oid, date, rev]);
+  }, [oid, date, rev, move?.id]);
   function change(m: number, o: number, day = date, time = -1) {
     M(m);
     O(o);
@@ -204,9 +225,12 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
     E("");
     request.current = "";
     if (time < 0) S(null);
-    if (!admin)
+    if (!admin && !move)
       history.replaceState(null, "", `?m=${m}&o=${o}&date=${day}&x=${time}`);
   }
+  if (minDay > maxDay) return <p>Онлайн-запись временно закрыта</p>;
+  if (move && !offer)
+    return <p>Услуга недоступна для переноса. Свяжитесь со студией.</p>;
   if (ok)
     return (
       <article>
@@ -235,7 +259,7 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
             x,
             request: request.current,
           });
-          if (admin) location.reload();
+          if (admin || move) location.reload();
           else K(true);
         } catch (err) {
           E(String(err));
@@ -293,8 +317,8 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
             Дата визита
             <input
               type="date"
-              min={dateOf(new Date(), d.zone)}
-              max={add(dateOf(new Date(), d.zone), 90)}
+              min={minDay}
+              max={maxDay}
               value={date}
               onChange={(e) => change(mid, oid, e.target.value)}
             />

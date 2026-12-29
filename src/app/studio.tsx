@@ -98,6 +98,10 @@ function Contacts({ d }: { d: Data }) {
   );
 }
 export default function Studio({ data: d }: { data: Data }) {
+  const [selected, selectVisit] = useState(0),
+    [changing, setChanging] = useState(false),
+    [error, setError] = useState(""),
+    [slide, show] = useState(-1);
   const [open, set] = useState(false);
   const { page: p, user: u } = d,
     id = Number(p.split("/")[1]),
@@ -114,8 +118,7 @@ export default function Studio({ data: d }: { data: Data }) {
   ));
   const visits = [...d.visits].sort((a, b) => {
     const past = (v: typeof a) =>
-      ["done", "cancel"].includes(v.status) ||
-      Date.parse(v.end_at) < Date.now();
+      ["done", "cancel"].includes(v.status) || Date.parse(v.end_at) < d.now;
     return past(a) !== past(b)
       ? Number(past(a)) - Number(past(b))
       : (past(a) ? -1 : 1) * a.start_at.localeCompare(b.start_at);
@@ -253,22 +256,56 @@ export default function Studio({ data: d }: { data: Data }) {
               <h2>Портфолио</h2>
               {home && (
                 <Link className="textlink blue" href="/portfolio">
-                  Все работы <ArrowUpRight size={20} />
+                  Смотреть портфолио <ArrowUpRight size={20} />
                 </Link>
               )}
             </div>
             <div className={works.length === 2 ? "grid2" : "cards"}>
               {works.slice(0, home ? 6 : undefined).map((w) => (
-                <Link href={"/masters/" + w.mid} key={w.id}>
+                <button
+                  className="thumb"
+                  key={w.id}
+                  onClick={() => show(works.indexOf(w))}
+                >
                   <img
                     className="work"
                     src={d.media + w.key}
-                    alt="Работа мастера"
+                    alt="Посмотреть работу"
                   />
-                  {masters.find((m) => m.id === w.mid)?.name}
-                </Link>
+                </button>
               ))}
             </div>
+            {slide >= 0 && (
+              <dialog
+                className="viewer"
+                ref={(el) => {
+                  if (el && !el.matches(":modal")) {
+                    el.showModal();
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") show((slide + 1) % works.length);
+                  if (e.key === "ArrowLeft")
+                    show((slide + works.length - 1) % works.length);
+                }}
+                onCancel={() => show(-1)}
+              >
+                <img alt="Работа мастера" src={d.media + works[slide].key} />
+                <div className="bar">
+                  <button
+                    onClick={() =>
+                      show((slide + works.length - 1) % works.length)
+                    }
+                  >
+                    ← Назад
+                  </button>
+                  <button onClick={() => show(-1)}>Закрыть</button>
+                  <button onClick={() => show((slide + 1) % works.length)}>
+                    Далее →
+                  </button>
+                </div>
+              </dialog>
+            )}
             {!works.length && <p>Здесь появятся фотографии работ.</p>}
           </section>
         )}
@@ -292,16 +329,77 @@ export default function Studio({ data: d }: { data: Data }) {
             ) : (
               <div className="stack">
                 <h3>Мои записи</h3>
+                <p>
+                  Активных визитов:{" "}
+                  {
+                    visits.filter(
+                      (v) =>
+                        ["new", "confirmed"].includes(v.status) &&
+                        Date.parse(v.end_at) > d.now,
+                    ).length
+                  }{" "}
+                  из 4
+                </p>
                 {visits.map((v) => (
                   <article key={v.id}>
-                    <b>
-                      {stamp(v.start_at, d.zone)} · {statuses[v.status]}
-                    </b>
+                    <button
+                      className="bar visitTitle"
+                      aria-expanded={selected === v.id}
+                      onClick={() => {
+                        selectVisit(selected === v.id ? 0 : v.id);
+                        setChanging(false);
+                        setError("");
+                      }}
+                    >
+                      <b>
+                        {stamp(v.start_at, d.zone)} · {statuses[v.status]}
+                      </b>
+                      {selected === v.id ? "Свернуть" : "Подробнее"}
+                    </button>
                     <h3>{v.title}</h3>
                     <p>
                       {d.masters.find((m) => m.id === v.mid)?.name} ·{" "}
                       {v.minutes} мин · {price(v.price)}
                     </p>
+                    {selected === v.id && (
+                      <div className="stack">
+                        <p>
+                          {d.address} {d.phone}
+                        </p>
+                        {["new", "confirmed"].includes(v.status) &&
+                          Date.parse(v.start_at) > d.now && (
+                            <>
+                              <div className="row">
+                                <button
+                                  className="btn small"
+                                  onClick={() => setChanging(!changing)}
+                                >
+                                  {changing ? "Скрыть календарь" : "Перенести"}
+                                </button>
+                                <button
+                                  className="danger"
+                                  onClick={async () => {
+                                    if (!confirm("Отменить визит?")) return;
+                                    try {
+                                      await api("status", {
+                                        id: v.id,
+                                        status: "cancel",
+                                      });
+                                      location.reload();
+                                    } catch (e) {
+                                      setError(String(e));
+                                    }
+                                  }}
+                                >
+                                  Отменить запись
+                                </button>
+                              </div>
+                              {changing && <Booking d={d} move={v} />}
+                              <p role="alert">{error}</p>
+                            </>
+                          )}
+                      </div>
+                    )}
                   </article>
                 ))}
                 {!visits.length && <p>У вас пока нет записей</p>}

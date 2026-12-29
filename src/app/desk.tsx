@@ -1,4 +1,6 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { Bell, CalendarClock } from "lucide-react";
 import { useState, FormEvent } from "react";
 import { Theme, presetGpnDefault } from "@consta/uikit/Theme";
 import { Badge } from "@consta/uikit/Badge";
@@ -26,6 +28,15 @@ const tabs = [
 export default function Desk({ data: d }: { data: Data }) {
   const u = d.user!,
     team = d.masters.filter((m) => u.admin || m.id === u.mid);
+  const router = useRouter();
+  const [filter, pick] = useState(team[0]?.id),
+    [success, flash] = useState("");
+  function hours(m: Data["masters"][number], day: string) {
+    const h = d.shifts.find((s) => s.mid === m.id && s.day === day);
+    return (h ? h.offday : !m.days.includes(new Date(day).getUTCDay() || 7))
+      ? "Выходной"
+      : clock(h?.opens ?? m.opens) + " – " + clock(h?.closes ?? m.closes);
+  }
   const [tab, T] = useState(0),
     [date, D] = useState(dateOf(new Date(), d.zone)),
     [span, S] = useState(1),
@@ -36,12 +47,17 @@ export default function Desk({ data: d }: { data: Data }) {
   const days = Array.from({ length: span }, (_, i) => add(date, i));
   async function send(a: string, b?: unknown) {
     if (busy) return;
+    flash("");
     B(true);
     E("");
     try {
       await api(a, b);
       if (a === "logout") location.reload();
-      else location.reload();
+      else {
+        router.refresh();
+        B(false);
+        flash(a === "block" ? "Перерыв добавлен на " + date : "Сохранено");
+      }
     } catch (err) {
       E(String(err));
       B(false);
@@ -66,15 +82,6 @@ export default function Desk({ data: d }: { data: Data }) {
       );
     };
   }
-  const select = (
-    <select aria-label="Мастер" name="mid" required>
-      {team.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}
-        </option>
-      ))}
-    </select>
-  );
   const save = (
     <button className="btn small" disabled={busy}>
       Сохранить
@@ -94,6 +101,7 @@ export default function Desk({ data: d }: { data: Data }) {
               key={t}
               onClick={() => {
                 T(i);
+                flash("");
                 M(undefined);
                 E("");
               }}
@@ -105,7 +113,12 @@ export default function Desk({ data: d }: { data: Data }) {
           <button onClick={() => location.reload()}>Обновить</button>
         </div>
         <h2>{move ? "Перенос записи" : tabs[tab]}</h2>
-        <p role="alert">{msg}</p>
+        {msg && <p role="alert">{msg}</p>}
+        {success && (
+          <div role="status" className="notice">
+            {success}
+          </div>
+        )}
         {tab === 0 && (
           <>
             <div className="row">
@@ -141,15 +154,12 @@ export default function Desk({ data: d }: { data: Data }) {
                   {team.map((m) => (
                     <article key={m.id}>
                       <h3>{m.name}</h3>
-                      <p>
-                        {m.days.includes(new Date(day).getUTCDay() || 7)
-                          ? clock(m.opens) + " – " + clock(m.closes)
-                          : "Выходной"}
-                      </p>
+                      <p>{hours(m, day)}</p>
                       {d.visits
                         .filter(
                           (v) =>
                             v.mid === m.id &&
+                            (v.oid || v.status === "block") &&
                             dateOf(new Date(v.start_at), d.zone) === day,
                         )
                         .map((v) => (
@@ -165,7 +175,13 @@ export default function Desk({ data: d }: { data: Data }) {
                               }
                             />
                             <b>
-                              {stamp(v.start_at, d.zone)} · {v.title}
+                              {stamp(v.start_at, d.zone)} —{" "}
+                              {new Date(v.end_at).toLocaleTimeString("ru", {
+                                timeZone: d.zone,
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              · {v.title}
                             </b>
                             <span>
                               {v.name} {v.phone}
@@ -240,63 +256,212 @@ export default function Desk({ data: d }: { data: Data }) {
             />
           </article>
         )}
-        {tab === 2 &&
-          team.map((m) => (
-            <article key={m.id}>
-              <h3>{m.name}</h3>
-              <form className="row" onSubmit={submit("hours", { mid: m.id })}>
-                {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((day, i) => (
-                  <label key={day}>
-                    {day}
+        {tab === 2 && (
+          <>
+            <article className="stack">
+              <h3>Период онлайн-записи</h3>
+              <p>
+                Доступны даты в пределах указанного числа дней от сегодня.
+                Начало и конец можно дополнительно ограничить.
+              </p>
+              {u.admin && (
+                <form className="row" onSubmit={submit("policy")}>
+                  <label>
+                    Дней вперёд
                     <input
-                      type="checkbox"
-                      name="days"
-                      value={i + 1}
-                      defaultChecked={m.days.includes(i + 1)}
+                      type="number"
+                      min="0"
+                      max="365"
+                      name="horizon"
+                      defaultValue={d.policy.horizon}
+                      required
                     />
                   </label>
-                ))}
-                {["opens", "closes"].map((k, i) => (
-                  <label key={k}>
-                    {i ? "До" : "С"}
-                    <select name={k} defaultValue={i ? m.closes : m.opens}>
-                      {Array.from({ length: i ? 97 : 96 }, (_, n) => (
-                        <option value={n * 15} key={n}>
-                          {clock(n * 15)}
-                        </option>
-                      ))}
-                    </select>
+                  <label>
+                    С даты
+                    <input
+                      type="date"
+                      name="from"
+                      defaultValue={d.policy.start || ""}
+                    />
                   </label>
-                ))}
-                {save}
-              </form>
-              <form className="row" onSubmit={submit("block", { mid: m.id })}>
-                <b>Перерыв</b>
-                <input type="date" name="date" required defaultValue={date} />
-                {["x", "to"].map((k, i) => (
-                  <label key={k}>
-                    {i ? "До" : "С"}
-                    <select name={k} defaultValue={i ? 840 : 780}>
-                      {Array.from({ length: i ? 97 : 96 }, (_, n) => (
-                        <option value={n * 15} key={n}>
-                          {clock(n * 15)}
-                        </option>
-                      ))}
-                    </select>
+                  <label>
+                    По дату
+                    <input
+                      type="date"
+                      name="to"
+                      defaultValue={d.policy.finish || ""}
+                    />
                   </label>
-                ))}
-                {save}
-              </form>
+                  {save}
+                </form>
+              )}
+              <label>
+                Дата смены и перерывов
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => D(e.target.value || date)}
+                />
+              </label>
             </article>
-          ))}
+          </>
+        )}
+        {tab === 2 &&
+          team.map((m) => {
+            const h = d.shifts.find((s) => s.mid === m.id && s.day === date);
+            const breaks = d.visits.filter(
+              (v) =>
+                v.mid === m.id &&
+                v.status === "block" &&
+                dateOf(new Date(v.start_at), d.zone) === date,
+            );
+            return (
+              <article key={m.id + date + JSON.stringify(h)}>
+                <h3>
+                  {m.name} · {hours(m, date)}
+                </h3>
+                <p>
+                  {h ? "Индивидуальная смена" : "По недельному графику"} ·{" "}
+                  {date}
+                </p>
+                <form
+                  className="row"
+                  onSubmit={submit("shift", { mid: m.id, date })}
+                >
+                  {["opens", "closes"].map((k, i) => (
+                    <label key={k}>
+                      {i ? "До" : "С"}
+                      <select
+                        name={k}
+                        defaultValue={
+                          i ? (h?.closes ?? m.closes) : (h?.opens ?? m.opens)
+                        }
+                      >
+                        {Array.from({ length: i ? 97 : 96 }, (_, n) => (
+                          <option value={n * 15} key={n}>
+                            {clock(n * 15)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <label>
+                    Выходной
+                    <input
+                      type="checkbox"
+                      name="offday"
+                      defaultChecked={h?.offday}
+                    />
+                  </label>
+                  <button className="btn small">Сохранить смену</button>
+                  {h && (
+                    <button
+                      type="button"
+                      onClick={() => send("reset", { mid: m.id, date })}
+                    >
+                      Вернуть недельный график
+                    </button>
+                  )}
+                </form>
+                <details>
+                  <summary>Недельный график</summary>
+                  <form
+                    className="row"
+                    onSubmit={submit("hours", { mid: m.id })}
+                  >
+                    {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map(
+                      (day, i) => (
+                        <label key={day}>
+                          {day}
+                          <input
+                            type="checkbox"
+                            name="days"
+                            value={i + 1}
+                            defaultChecked={m.days.includes(i + 1)}
+                          />
+                        </label>
+                      ),
+                    )}
+                    {["opens", "closes"].map((k, i) => (
+                      <label key={k}>
+                        {i ? "До" : "С"}
+                        <select name={k} defaultValue={i ? m.closes : m.opens}>
+                          {Array.from({ length: i ? 97 : 96 }, (_, n) => (
+                            <option value={n * 15} key={n}>
+                              {clock(n * 15)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                    {save}
+                  </form>
+                </details>
+                <form
+                  className="row"
+                  onSubmit={submit("block", { mid: m.id, date })}
+                >
+                  <b>Перерыв</b>
+                  <span>{date}</span>
+                  {["x", "to"].map((k, i) => (
+                    <label key={k}>
+                      {i ? "До" : "С"}
+                      <select name={k} defaultValue={i ? 840 : 780}>
+                        {Array.from({ length: i ? 97 : 96 }, (_, n) => (
+                          <option value={n * 15} key={n}>
+                            {clock(n * 15)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <button className="btn small">Добавить перерыв</button>
+                </form>
+                {breaks.length ? (
+                  breaks.map((v) => (
+                    <div key={v.id} className="bar notice">
+                      <b>
+                        Перерыв · {stamp(v.start_at, d.zone)} —{" "}
+                        {new Date(v.end_at).toLocaleTimeString("ru", {
+                          timeZone: d.zone,
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </b>
+                      <button
+                        onClick={() =>
+                          send("status", { id: v.id, status: "cancel" })
+                        }
+                      >
+                        Убрать
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <p>Перерывов нет</p>
+                )}
+              </article>
+            );
+          })}
         {tab === 3 && (
           <>
-            <button onClick={() => send("read")}>Прочитать все</button>
+            <div className="bar">
+              <b>Непрочитанных: {count}</b>
+              <button onClick={() => send("read")}>Прочитать все</button>
+            </div>
+            {!d.alerts.length && <p>Пока нет уведомлений</p>}
             {d.alerts.map((a) => (
-              <p key={a.id}>
-                {a.unread ? "● " : ""}
-                {a.body}
-              </p>
+              <article key={a.id} className={a.unread ? "notice row" : "row"}>
+                {a.unread ? <Bell /> : <CalendarClock />}
+                <div>
+                  <b>{a.body}</b>
+                  <p>
+                    {team.find((m) => m.id === a.mid)?.name} ·{" "}
+                    {stamp(a.created, d.zone)}
+                  </p>
+                </div>
+              </article>
             ))}
           </>
         )}
@@ -367,17 +532,29 @@ export default function Desk({ data: d }: { data: Data }) {
               )}
             </article>
           ))}
+        {tab === 5 && (
+          <div className="row">
+            {team.map((m) => (
+              <button
+                key={m.id}
+                className={filter === m.id ? "btn" : "btn soft"}
+                onClick={() => pick(m.id)}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+        )}
         {tab === 5 &&
-          [...d.offers, null].map((o) => (
-            <article key={o?.id || 0}>
-              <h3>
-                {o ? team.find((m) => m.id === o.mid)?.name : "Добавить услугу"}
-              </h3>
+          filter &&
+          [...d.offers.filter((o) => o.mid === filter), null].map((o) => (
+            <article key={o?.id || -filter}>
+              <h3>{o ? o.title : "Добавить услугу"}</h3>
               <form
-                className="row"
+                className="editCard"
                 onSubmit={submit("offer", o ? { id: o.id, mid: o.mid } : {})}
               >
-                {!o && select}
+                <input type="hidden" name="mid" value={filter} />
                 <input
                   name="title"
                   placeholder="Услуга"
@@ -448,12 +625,27 @@ export default function Desk({ data: d }: { data: Data }) {
                     {statuses[v.status]}
                   </p>
                 ))}
-                <form onSubmit={submit("note", { id: c.id })}>
-                  <textarea
-                    name="notes"
-                    placeholder="Комментарий"
-                    defaultValue={c.notes}
-                  />
+                <form
+                  className="editClient"
+                  onSubmit={submit("note", { id: c.id })}
+                >
+                  <label>
+                    Имя и фамилия
+                    <input
+                      name="name"
+                      required
+                      maxLength={70}
+                      defaultValue={c.name}
+                    />
+                  </label>
+                  <label>
+                    Комментарий
+                    <textarea
+                      name="notes"
+                      placeholder="Комментарий"
+                      defaultValue={c.notes}
+                    />
+                  </label>
                   {save}
                 </form>
               </article>

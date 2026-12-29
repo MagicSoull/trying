@@ -469,3 +469,96 @@ main.desk {
     font-size: 21px;
   }
 }
+.visitTitle {
+  width: 100%;
+  text-align: left;
+  color: var(--blue);
+  margin-bottom: 14px;
+}
+.danger {
+  color: #ac2840;
+}
+.thumb {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.thumb img {
+  transition: transform 0.28s;
+  margin: 0;
+}
+.thumb:hover img {
+  transform: scale(1.035);
+}
+.viewer {
+  margin: auto;
+  max-width: min(94vw, 740px);
+  border: 0;
+  border-radius: 20px;
+  padding: 12px;
+  color: var(--azure-ink);
+}
+.viewer img {
+  width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.viewer .bar {
+  padding: 16px;
+}
+.viewer::backdrop {
+  background: #102444ba;
+}
+.desk .notice {
+  background: #eaf3ff;
+  padding: 16px;
+  border-radius: 14px;
+  color: #164796;
+}
+.desk article.row {
+  display: flex;
+  margin: 0;
+}
+.desk summary {
+  cursor: pointer;
+  color: var(--blue);
+  padding: 12px 0;
+}
+.desk .editClient,
+.desk .editCard {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr auto;
+  align-items: end;
+  gap: 16px;
+  margin-top: 24px;
+}
+.desk .editClient textarea {
+  height: 50px;
+  resize: vertical;
+}
+.desk .editCard {
+  grid-template-columns: 2fr repeat(3, 1fr) auto auto;
+}
+.desk .editCard input {
+  width: 100%;
+}
+.desk .row {
+  align-items: center;
+}
+.desk .entry {
+  border-left: 3px solid var(--blue);
+  padding-left: 12px;
+}
+@media (max-width: 900px) {
+  .desk .editClient,
+  .desk .editCard {
+    grid-template-columns: 1fr;
+  }
+  .desk article {
+    overflow-wrap: anywhere;
+  }
+  .desk .btn {
+    max-width: 100%;
+  }
+}
