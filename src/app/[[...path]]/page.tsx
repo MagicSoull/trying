@@ -84,6 +84,8 @@ export default async function Page({ params }: Props) {
       media: process.env.MEDIA_URL || "",
       address: process.env.ADDRESS,
       phone: process.env.PHONE,
+      email: process.env.CONTACT_EMAIL,
+      hours: process.env.OPENING_HOURS,
     }),
   );
   return admin && u ? <Desk data={data} /> : <Studio data={data} />;

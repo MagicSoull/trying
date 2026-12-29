@@ -44,6 +44,8 @@ export type Data = {
   zone: string;
   media: string;
   address: string;
+  email?: string;
+  hours?: string;
   phone: string;
 };
 export const statuses: Record<string, string> = {

@@ -106,7 +106,7 @@ button:disabled {
 main.wrap {
   display: flex;
   flex-direction: column;
-  min-height: 65vh;
+  flex: 1;
   gap: 62px;
   padding: 24px 0 90px;
 }
@@ -192,6 +192,64 @@ h3 {
 }
 .team {
   order: 1;
+}
+.gallery {
+  order: 2;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+footer {
+  margin-top: auto;
+}
+.subhead {
+  margin: 36px 0 18px;
+}
+.contacts {
+  display: grid;
+  gap: 22px;
+}
+.contacts > div {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.contacts svg {
+  color: var(--blue);
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.contacts p,
+.contacts a {
+  display: block;
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.contacts a {
+  color: var(--blue);
+}
+.invitation {
+  background: var(--pale);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+}
+.gallery img {
+  margin-bottom: 10px;
+}
+.gallery a {
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  footer .bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 article,
 .service {

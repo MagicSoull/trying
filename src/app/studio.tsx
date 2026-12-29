@@ -9,6 +9,10 @@ import {
   Menu,
   X,
   CalendarDays,
+  Phone,
+  Mail,
+  MapPin,
+  Clock3,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -51,6 +55,46 @@ function Logo() {
       </svg>
       Лазурь
     </Link>
+  );
+}
+function Contacts({ d }: { d: Data }) {
+  return (
+    <article className="contacts">
+      {d.address && (
+        <div>
+          <MapPin />
+          <div>
+            <b>Адрес студии</b>
+            <p>{d.address}</p>
+          </div>
+        </div>
+      )}
+      {d.phone && (
+        <div>
+          <Phone />
+          <div>
+            <b>Телефон</b>
+            <a href={"tel:" + d.phone.replace(/[^+0-9]/g, "")}>{d.phone}</a>
+          </div>
+        </div>
+      )}
+      {d.email && (
+        <div>
+          <Mail />
+          <div>
+            <b>Электронная почта</b>
+            <a href={"mailto:" + d.email}>{d.email}</a>
+          </div>
+        </div>
+      )}
+      <div>
+        <Clock3 />
+        <div>
+          <b>Время работы</b>
+          <p>{d.hours || "По предварительной записи"}</p>
+        </div>
+      </div>
+    </article>
   );
 }
 export default function Studio({ data: d }: { data: Data }) {
@@ -204,10 +248,17 @@ export default function Studio({ data: d }: { data: Data }) {
           </section>
         )}
         {(p === "portfolio" || ((home || one) && !!works.length)) && (
-          <section>
-            <h2>Работы мастеров</h2>
-            <div className="cards">
-              {works.map((w) => (
+          <section className="gallery">
+            <div className="bar">
+              <h2>Портфолио</h2>
+              {home && (
+                <Link className="textlink blue" href="/portfolio">
+                  Все работы <ArrowUpRight size={20} />
+                </Link>
+              )}
+            </div>
+            <div className={works.length === 2 ? "grid2" : "cards"}>
+              {works.slice(0, home ? 6 : undefined).map((w) => (
                 <Link href={"/masters/" + w.mid} key={w.id}>
                   <img
                     className="work"
@@ -227,6 +278,8 @@ export default function Studio({ data: d }: { data: Data }) {
             <article>
               <Booking d={d} />
             </article>
+            <h3 className="subhead">Контакты студии</h3>
+            <Contacts d={d} />
           </section>
         )}
         {(profile || p === "admin") && (
@@ -268,9 +321,17 @@ export default function Studio({ data: d }: { data: Data }) {
         {p === "contacts" && (
           <section>
             <h2>Контакты</h2>
-            <p>{d.address}</p>
-            <p>{d.phone}</p>
-            <Book label="Выбрать время" />
+            <div className="grid2">
+              <Contacts d={d} />
+              <article className="invitation">
+                <h3>Запланируйте визит</h3>
+                <p>
+                  Выберите услугу, мастера и свободное время. Для подтверждения
+                  записи понадобится Telegram.
+                </p>
+                <Book label="Выбрать время" />
+              </article>
+            </div>
           </section>
         )}
       </main>

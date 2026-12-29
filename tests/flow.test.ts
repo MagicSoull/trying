@@ -147,9 +147,45 @@ test("Вход, расписание, права и запись", async (t) => 
       page.on("pageerror", (e) => errors.push(e.message));
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
+        for (const route of [
+          "services",
+          "masters",
+          "masters/1",
+          "portfolio",
+          "contacts",
+          "booking",
+          "profile",
+          "profile/appointments",
+          "admin",
+        ]) {
+          await page.goto(origin + "/" + route);
+          await page.locator("footer").waitFor({ timeout: 3000 });
+          assert.ok(
+            await page.evaluate(
+              () =>
+                Math.abs(
+                  document.querySelector("footer")!.getBoundingClientRect()
+                    .bottom - document.documentElement.scrollHeight,
+                ) < 2,
+            ),
+            route + " footer " + width,
+          );
+        }
         await page.goto(origin);
         await page.waitForLoadState("networkidle");
         await page.screenshot({ path: ".next/home" + width + ".png" });
+        assert.ok(
+          await page.evaluate(
+            () =>
+              document.querySelector(".gallery")!.getBoundingClientRect().top >
+              document.querySelector(".team")!.getBoundingClientRect().top,
+          ),
+        );
+        assert.ok(
+          await page.evaluate(() =>
+            Array.from(document.images).every((i) => i.naturalWidth > 0),
+          ),
+        );
         assert.ok(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
