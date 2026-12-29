@@ -116,13 +116,24 @@ export default function Studio({ data: d }: { data: Data }) {
       {label}
     </Link>
   ));
-  const visits = [...d.visits].sort((a, b) => {
-    const past = (v: typeof a) =>
-      ["done", "cancel"].includes(v.status) || Date.parse(v.end_at) < d.now;
-    return past(a) !== past(b)
-      ? Number(past(a)) - Number(past(b))
-      : (past(a) ? -1 : 1) * a.start_at.localeCompare(b.start_at);
-  });
+  const [tab, setTab] = useState(0);
+  const groups = ["Предстоящие", "Прошедшие", "Отменённые"].map((title, i) => ({
+    title,
+    items: d.visits.filter(
+      (v) =>
+        (v.status === "cancel"
+          ? 2
+          : v.status === "done" || Date.parse(v.end_at) <= d.now
+            ? 1
+            : 0) === i,
+    ),
+  }));
+  const visits = groups[tab].items.sort((a, b) =>
+    tab
+      ? b.start_at.localeCompare(a.start_at)
+      : Number(b.status === "confirmed") - Number(a.status === "confirmed") ||
+        a.start_at.localeCompare(b.start_at),
+  );
   return (
     <>
       <header>
@@ -183,7 +194,7 @@ export default function Studio({ data: d }: { data: Data }) {
             {!one && <h2>Наши мастера</h2>}
             <div className={one ? "" : "grid2"}>
               {masters.map((m) => (
-                <article key={m.id} className="person">
+                <article key={m.id} className="person professional">
                   {m.photo ? (
                     <img alt={m.name} src={d.media + m.photo} />
                   ) : (
@@ -192,6 +203,14 @@ export default function Studio({ data: d }: { data: Data }) {
                   <div>
                     <h3>{m.name}</h3>
                     <p>{m.bio}</p>
+                    <div className="specialties">
+                      {list
+                        .filter((o) => o.mid === m.id)
+                        .slice(0, 2)
+                        .map((o) => (
+                          <span key={o.id}>{o.title}</span>
+                        ))}
+                    </div>
                     {one ? (
                       <Book href={"/booking?m=" + m.id} />
                     ) : (
@@ -328,18 +347,27 @@ export default function Studio({ data: d }: { data: Data }) {
               </article>
             ) : (
               <div className="stack">
-                <h3>Мои записи</h3>
-                <p>
-                  Активных визитов:{" "}
-                  {
-                    visits.filter(
-                      (v) =>
-                        ["new", "confirmed"].includes(v.status) &&
-                        Date.parse(v.end_at) > d.now,
-                    ).length
-                  }{" "}
-                  из 4
-                </p>
+                <div className="bar">
+                  <h3>Мои записи</h3>
+                  <span className="pill">
+                    Активные · {groups[0].items.length} из 4
+                  </span>
+                </div>
+                <div className="visitTabs">
+                  {groups.map((g, i) => (
+                    <button
+                      key={i}
+                      aria-pressed={i === tab}
+                      onClick={() => {
+                        setTab(i);
+                        selectVisit(0);
+                        setChanging(false);
+                      }}
+                    >
+                      {g.title} <small>{g.items.length}</small>
+                    </button>
+                  ))}
+                </div>
                 {visits.map((v) => (
                   <article key={v.id}>
                     <button
@@ -402,7 +430,17 @@ export default function Studio({ data: d }: { data: Data }) {
                     )}
                   </article>
                 ))}
-                {!visits.length && <p>У вас пока нет записей</p>}
+                {!visits.length && (
+                  <p>
+                    {
+                      [
+                        "У вас нет предстоящих визитов",
+                        "Здесь появится история визитов",
+                        "Отменённых записей нет",
+                      ][tab]
+                    }
+                  </p>
+                )}
                 <Book />
                 <button
                   onClick={async () => {

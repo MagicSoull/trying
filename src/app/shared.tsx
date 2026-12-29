@@ -5,6 +5,8 @@ import { CalendarDays, ArrowRight, Send } from "lucide-react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva } from "class-variance-authority";
 export type Master = {
+  pause_start: number | null;
+  pause_end: number | null;
   id: number;
   name: string;
   bio: string;

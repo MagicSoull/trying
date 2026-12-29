@@ -4,7 +4,12 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { readFileSync } from "node:fs";
 const port = process.env.LOCAL_PREVIEW ? 55493 : 55491;
 const db = await PGlite.create({ extensions: { btree_gist } });
-for (const path of ["scripts/001.sql", "scripts/002.sql", "tests/seed.sql"])
+for (const path of [
+  "scripts/001.sql",
+  "scripts/002.sql",
+  "scripts/003.sql",
+  "tests/seed.sql",
+])
   await db.exec(readFileSync(path, "utf8"));
 for (const tg of new Set(
   (process.env.ADMIN_TG || "").split(",").map((id) => id.trim()),

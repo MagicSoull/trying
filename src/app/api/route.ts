@@ -231,15 +231,24 @@ export async function POST(req: NextRequest) {
     if (notice && env.BOT_TOKEN)
       after(async () => {
         const recipients = await run(
-          s`select u.tg,m.name,a.body from alerts a join masters m on m.id=a.mid cross join users u where a.id=${notice} and u.role='admin' and u.tg is not null`,
+          s`select distinct u.tg,m.name,a.body,u.id=${notice.client} as customer from alerts a join masters m on m.id=a.mid cross join users u where a.id=${notice.notice} and ((u.role='admin' and ${notice.toAdmins}) or (u.id=${notice.client} and ${notice.toClient})) and u.tg is not null`,
         );
-        await Promise.allSettled(
-          recipients.map((r) =>
-            telegram("sendMessage", {
-              chat_id: r.tg,
-              text: "Лазурь · " + r.name + "\n" + r.body,
-            }),
-          ),
+        await Promise.all(
+          recipients.map(async (r) => {
+            const details = String(r.body).split(" · ").slice(1).join(" · ");
+            try {
+              await telegram("sendMessage", {
+                chat_id: r.tg,
+                text:
+                  "Лазурь · " +
+                  r.name +
+                  "\n" +
+                  (r.customer ? notice.action + "\n" + details : r.body),
+              });
+            } catch {
+              console.warn("Telegram delivery failed", notice.notice);
+            }
+          }),
         );
       });
     return json();

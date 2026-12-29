@@ -43,6 +43,18 @@ export default function Desk({ data: d }: { data: Data }) {
     [move, M] = useState<Visit>(),
     [msg, E] = useState(""),
     [busy, B] = useState(false);
+  function pause(m: Data["masters"][number], day: string) {
+    const h = d.shifts.find((s) => s.mid === m.id && s.day === day);
+    if (
+      m.pause_start == null ||
+      m.pause_end == null ||
+      hours(m, day) === "Выходной"
+    )
+      return "";
+    const a = Math.max(m.pause_start, h?.opens ?? m.opens),
+      b = Math.min(m.pause_end, h?.closes ?? m.closes);
+    return a < b ? clock(a) + " – " + clock(b) : "";
+  }
   const count = d.alerts.filter((a) => a.unread).length;
   const days = Array.from({ length: span }, (_, i) => add(date, i));
   async function send(a: string, b?: unknown) {
@@ -155,6 +167,11 @@ export default function Desk({ data: d }: { data: Data }) {
                     <article key={m.id}>
                       <h3>{m.name}</h3>
                       <p>{hours(m, day)}</p>
+                      {pause(m, day) && (
+                        <div className="pill">
+                          Ежедневный перерыв · {pause(m, day)}
+                        </div>
+                      )}
                       {d.visits
                         .filter(
                           (v) =>
@@ -399,10 +416,51 @@ export default function Desk({ data: d }: { data: Data }) {
                   </form>
                 </details>
                 <form
+                  className="row recurring"
+                  onSubmit={submit("pause", { mid: m.id })}
+                >
+                  <div>
+                    <b>Каждый рабочий день</b>
+                    <p>
+                      {m.pause_start == null
+                        ? "Не настроен"
+                        : clock(m.pause_start) + " – " + clock(m.pause_end!)}
+                    </p>
+                  </div>
+                  {["x", "to"].map((k, i) => (
+                    <label key={k}>
+                      {i ? "До" : "С"}
+                      <select
+                        name={k}
+                        defaultValue={
+                          i ? (m.pause_end ?? 840) : (m.pause_start ?? 780)
+                        }
+                      >
+                        {Array.from({ length: i ? 97 : 96 }, (_, n) => (
+                          <option value={n * 15} key={n}>
+                            {clock(n * 15)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <button className="btn small" disabled={busy}>
+                    Сохранить перерыв
+                  </button>
+                  {m.pause_start != null && (
+                    <button
+                      type="button"
+                      onClick={() => send("unpause", { mid: m.id })}
+                    >
+                      Отключить
+                    </button>
+                  )}
+                </form>
+                <form
                   className="row"
                   onSubmit={submit("block", { mid: m.id, date })}
                 >
-                  <b>Перерыв</b>
+                  <b>Разовый перерыв</b>
                   <span>{date}</span>
                   {["x", "to"].map((k, i) => (
                     <label key={k}>
@@ -439,7 +497,7 @@ export default function Desk({ data: d }: { data: Data }) {
                     </div>
                   ))
                 ) : (
-                  <p>Перерывов нет</p>
+                  <p>Разовых перерывов нет</p>
                 )}
               </article>
             );
@@ -467,69 +525,93 @@ export default function Desk({ data: d }: { data: Data }) {
         )}
         {tab === 4 &&
           [...team, null].map((m) => (
-            <article key={m?.id || 0}>
-              <h3>{m?.name || "Добавить мастера"}</h3>
-              <form className="row" onSubmit={submit("master", { id: m?.id })}>
-                <input
-                  name="name"
-                  placeholder="Имя"
-                  defaultValue={m?.name}
-                  required
-                />
-                <textarea
-                  name="bio"
-                  placeholder="О мастере"
-                  defaultValue={m?.bio}
-                />
+            <article className="masterPanel" key={m?.id || 0}>
+              <div className="row">
+                {m?.photo && (
+                  <img className="portrait" src={d.media + m.photo} alt="" />
+                )}
+                <div>
+                  <h3>{m?.name || "Добавить мастера"}</h3>
+                  {m && (
+                    <p>
+                      {m.bio} · {m.active ? "В каталоге" : "Скрыт"}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <details open={!m}>
+                <summary>
+                  {m ? "Изменить профиль и работы" : "Новый профиль"}
+                </summary>
+                <form
+                  className="row"
+                  onSubmit={submit("master", { id: m?.id })}
+                >
+                  <input
+                    name="name"
+                    placeholder="Имя"
+                    defaultValue={m?.name}
+                    required
+                  />
+                  <textarea
+                    name="bio"
+                    placeholder="О мастере"
+                    defaultValue={m?.bio}
+                  />
+                  {m && (
+                    <>
+                      <input name="tg" placeholder="Новый Telegram ID" />
+                      <label>
+                        Скрыть
+                        <input
+                          name="hidden"
+                          type="checkbox"
+                          defaultChecked={!m.active}
+                        />
+                      </label>
+                    </>
+                  )}
+                  {save}
+                </form>
                 {m && (
                   <>
-                    <input name="tg" placeholder="Новый Telegram ID" />
-                    <label>
-                      Скрыть
+                    <form onSubmit={submit("upload")} className="row">
+                      <input type="hidden" name="mid" value={m.id} />
+                      <select name="kind">
+                        <option value="photo">Портрет</option>
+                        <option value="work">Работа</option>
+                      </select>
                       <input
-                        name="hidden"
-                        type="checkbox"
-                        defaultChecked={!m.active}
+                        name="file"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        required
                       />
-                    </label>
+                      {save}
+                    </form>
+                    <div className="row">
+                      {d.works
+                        .filter((w) => w.mid === m.id)
+                        .map((w) => (
+                          <button
+                            key={w.id}
+                            onClick={() =>
+                              confirm("Убрать из портфолио?") &&
+                              send("remove", w.id)
+                            }
+                          >
+                            <img
+                              width={100}
+                              src={d.media + w.key}
+                              alt="Работа"
+                            />
+                            Убрать
+                          </button>
+                        ))}
+                    </div>
                   </>
                 )}
-                {save}
-              </form>
-              {m && (
-                <>
-                  <form onSubmit={submit("upload")} className="row">
-                    <input type="hidden" name="mid" value={m.id} />
-                    <select name="kind">
-                      <option value="photo">Портрет</option>
-                      <option value="work">Работа</option>
-                    </select>
-                    <input
-                      name="file"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      required
-                    />
-                    {save}
-                  </form>
-                  <div className="row">
-                    {d.works
-                      .filter((w) => w.mid === m.id)
-                      .map((w) => (
-                        <button
-                          key={w.id}
-                          onClick={() =>
-                            confirm("Убрать из портфолио?") &&
-                            send("remove", w.id)
-                          }
-                        >
-                          <img width={100} src={d.media + w.key} alt="Работа" />
-                          Убрать
-                        </button>
-                      ))}
-                  </div>
-                </>
-              )}
+              </details>
             </article>
           ))}
         {tab === 5 && (

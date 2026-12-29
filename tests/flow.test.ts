@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
@@ -9,7 +9,12 @@ import { chromium } from "@playwright/test";
 import { hash, token } from "../src/db";
 test("Вход, расписание, права и запись", async (t) => {
   const db = await PGlite.create({ extensions: { btree_gist } });
-  for (const f of ["scripts/001.sql", "scripts/002.sql", "tests/seed.sql"])
+  for (const f of [
+    "scripts/001.sql",
+    "scripts/002.sql",
+    "scripts/003.sql",
+    "tests/seed.sql",
+  ])
     await db.exec(readFileSync(f, "utf8"));
   const sid = token(),
     admin = token(),
@@ -26,9 +31,13 @@ test("Вход, расписание, права и запись", async (t) => 
   const server = new PGLiteSocketServer({ db, port: 55492, host: "127.0.0.1" });
   await server.start();
   const origin = "http://127.0.0.1:3198";
+  await db.exec("update users set tg=id::text");
+  writeFileSync(".next/telegram-test.jsonl", "");
   const child = spawn(
     process.execPath,
     [
+      "--require",
+      "./tests/telegram.cjs",
       "node_modules/next/dist/bin/next",
       "start",
       "-p",
@@ -43,7 +52,7 @@ test("Вход, расписание, права и запись", async (t) => 
         DATABASE_URL: "postgres://postgres@127.0.0.1:55492/postgres",
         APP_URL: origin,
         WEBHOOK_SECRET: token(),
-        BOT_TOKEN: "",
+        BOT_TOKEN: "test",
         SALON_TZ: "Europe/Moscow",
         PG_MAX: "1",
       },
@@ -87,6 +96,26 @@ test("Вход, расписание, права и запись", async (t) => 
     (await fetch(origin + "/api?telegram", { method: "POST" })).status,
     403,
   );
+  const pause = { mid: 1, x: 645, to: 705 };
+  assert.equal((await post("pause", pause, master)).status, 403);
+  assert.equal((await post("pause", pause, admin)).status, 200);
+  assert.equal((await post("slots", p)).body[0], 705);
+  const later = new Date(Date.parse(date) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  assert.equal((await post("slots", { ...p, date: later })).body[0], 705);
+  assert.equal(
+    (
+      await post(
+        "shift",
+        { mid: 1, date: later, opens: 600, closes: 1200, offday: "on" },
+        admin,
+      )
+    ).status,
+    200,
+  );
+  assert.deepEqual((await post("slots", { ...p, date: later })).body, []);
+  assert.equal((await post("unpause", pause, admin)).status, 200);
   const slots = await post("slots", p);
   assert.equal(slots.body[0], 600);
   assert.equal((await post("book", p)).status, 200);
@@ -107,6 +136,19 @@ test("Вход, расписание, права и запись", async (t) => 
   assert.equal(
     (await post("status", { id: 1, status: "cancel" }, admin)).status,
     200,
+  );
+  await new Promise((r) => setTimeout(r, 350));
+  const messages = () =>
+    readFileSync(".next/telegram-test.jsonl", "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((s) => JSON.parse(s));
+  assert.ok(
+    messages().some((m) => m.chat_id === "1" && m.text.includes("перенесена")),
+  );
+  assert.ok(
+    messages().some((m) => m.chat_id === "1" && m.text.includes("отменила")),
   );
   const book = async (x: number) =>
     post("book", { ...p, x, request: crypto.randomUUID() });
@@ -148,6 +190,10 @@ test("Вход, расписание, права и запись", async (t) => 
   assert.equal(
     (await post("policy", { horizon: 90, from: "", to: "" }, admin)).status,
     200,
+  );
+  await new Promise((r) => setTimeout(r, 350));
+  assert.ok(
+    messages().some((m) => m.chat_id === "2" && m.text.includes("Отмена")),
   );
   const pair = await Promise.all(
     [sid, other].map((c) =>

@@ -40,7 +40,7 @@ export default async function Page({ params }: Props) {
   const full = admin && u?.role === "admin";
   const execute = process.env.DATABASE_URL ? run : async () => [];
   const masters = await execute(
-    s`select id,name,bio,photo,opens,closes,days,active from masters where active or ${!!full} order by id`,
+    s`select id,name,bio,photo,opens,closes,days,active,pause_start,pause_end from masters where active or ${!!full} order by id`,
   );
   const offers = await execute(
     s`select o.* from offers o join masters m on m.id=o.mid where o.active and m.active or ${!!full} order by o.id`,
@@ -62,7 +62,7 @@ export default async function Page({ params }: Props) {
   const alerts =
     admin && u
       ? await run(
-          s`select a.*,seen.uid is null unread from alerts a left join seen on aid=a.id and seen.uid=${u.id} where ${!!full} or a.mid=${u.mid} order by a.id desc limit 100`,
+          s`select a.*,seen.uid is null unread from alerts a left join seen on aid=a.id and seen.uid=${u.id} where ${!!full} or a.mid=${u.mid} order by a.created desc,a.id desc limit 100`,
         )
       : [];
   const clients = full
