@@ -13,6 +13,18 @@ export function TelegramSetup({
   const router = useRouter();
   const [busy, B] = useState(false),
     [message, M] = useState("");
+  async function remove(id: string) {
+    if (!confirm("Удалить доступ администратора для этого ID?")) return;
+    B(true);
+    M("");
+    try {
+      await api("removeAdmin", id);
+      router.refresh();
+      M("Доступ удалён");
+    } catch (error) {
+      M(error instanceof Error ? error.message : "Ошибка удаления");
+    } finally { B(false); }
+  }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget,
@@ -33,6 +45,7 @@ export function TelegramSetup({
         return;
       }
       (form.elements.namedItem("token") as HTMLInputElement).value = "";
+      (form.elements.namedItem("admins") as HTMLTextAreaElement).value = "";
       router.refresh();
       M("Настройки сохранены");
     } catch (error) {
@@ -68,19 +81,29 @@ export function TelegramSetup({
           }
         />
       </label>
+      {!initial && (
+        <div className="stack">
+          <b>Текущие администраторы</b>
+          {settings?.admins.map((id) => (
+            <div className="bar" key={id}>
+              <span>{id}</span>
+              <button type="button" className="danger" disabled={busy || settings.admins.length <= 1}
+                onClick={() => remove(id)}>Удалить доступ</button>
+            </div>
+          ))}
+        </div>
+      )}
       <label>
-        Telegram ID администраторов
+        {initial ? "Telegram ID администраторов" : "Добавить Telegram ID"}
         <textarea
           name="admins"
           rows={3}
-          required
-          defaultValue={settings?.admins.join("\n") || ""}
+          required={initial}
           placeholder="Числовой ID, по одному в строке"
         />
       </label>
       <p>
-        Нужен хотя бы один администратор. При изменении списка сохраните свой
-        ID.
+        Новые ID добавляются к существующим. Удалить доступ можно отдельной кнопкой.
       </p>
       {!initial && !settings?.encryptionReady && (
         <p role="alert">

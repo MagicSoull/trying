@@ -34,7 +34,6 @@ const input = z.object({
   token: z.string().trim().max(120).optional(),
   admins: z
     .array(z.string().regex(/^[1-9][0-9]{0,19}$/))
-    .min(1)
     .max(20),
   setupKey: z.string().optional(),
 });
@@ -61,9 +60,12 @@ export async function configureBot(
   body: unknown,
   userId: number | null,
 ) {
-  const p = input.parse(body),
-    admins = [...new Set(p.admins)];
+  const p = input.parse(body);
   await q(s`select pg_advisory_xact_lock(672801)`);
+  const existingAdmins =
+    (await q(s`select tg from admin_ids`)).map((row) => String(row.tg));
+  const admins = [...new Set([...existingAdmins, ...p.admins])];
+  check(admins.length >= 1 && admins.length <= 20, "Нужен хотя бы один администратор, максимум 20", 400);
   if (userId === null) {
     check(setupAllowed(p.setupKey), "Неверный ключ настройки");
     const [existing] = await q(
@@ -122,15 +124,20 @@ export async function configureBot(
   } else check(await botConfig(q), "Укажите токен бота", 400);
   const list = JSON.stringify(admins);
   await q(
-    s`delete from admin_ids where tg not in (select jsonb_array_elements_text(${list}::jsonb))`,
-  );
-  await q(
     s`insert into admin_ids(tg) select jsonb_array_elements_text(${list}::jsonb) on conflict do nothing`,
-  );
-  await q(
-    s`update users set role=case when exists(select from masters where uid=users.id) then 'master' else 'client' end where role='admin' and tg not in (select tg from admin_ids)`,
   );
   await q(
     s`update users set role='admin' where tg in (select tg from admin_ids)`,
   );
+}
+export async function removeAdmin(q: Run, value: unknown, userId: number) {
+  const tg = z.string().regex(/^[1-9][0-9]{0,19}$/).parse(value);
+  await q(s`select pg_advisory_xact_lock(672801)`);
+  const [user] = await q(s`select tg,role from users where id=${userId} for update`);
+  check(user?.role === "admin" && user.tg, "Нет доступа");
+  check(String(user.tg) !== tg, "Нельзя удалить собственный доступ", 400);
+  const [count] = await q(s`select count(*) n from admin_ids`);
+  check(Number(count.n) > 1, "Нужен хотя бы один администратор", 400);
+  await q(s`delete from admin_ids where tg=${tg}`);
+  await q(s`update users set role=case when exists(select from masters where uid=users.id) then 'master' else 'client' end where tg=${tg} and role='admin'`);
 }

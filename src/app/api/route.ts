@@ -16,7 +16,7 @@ import {
   Fault,
   id,
 } from "../../db";
-import { botConfig, configureBot, equalSecret, type Bot } from "../../telegram";
+import { botConfig, configureBot, removeAdmin, equalSecret, type Bot } from "../../telegram";
 import sharp from "sharp";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -229,6 +229,15 @@ export async function POST(req: NextRequest) {
         const u = await actor(q, sid);
         if (a === "configureBot") check(u?.role === "admin");
         await configureBot(q, b, a === "setupBot" ? null : u!.id);
+      });
+      return json();
+    }
+    if (a === "removeAdmin") {
+      await db.transaction(async (tx) => {
+        const q = runner(tx);
+        const u = await actor(q, sid);
+        check(u?.role === "admin");
+        await removeAdmin(q, b, u.id);
       });
       return json();
     }

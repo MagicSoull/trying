@@ -585,6 +585,11 @@ test("Вход, расписание, права и запись", async (t) => 
     400,
   );
   assert.equal((await post("configureBot", credentials, admin)).status, 200);
+  assert.equal((await post("configureBot", { token: "", admins: ["3"] }, admin)).status, 200);
+  assert.deepEqual((await db.query("select tg from admin_ids order by tg")).rows, [{tg:"2"},{tg:"3"}]);
+  assert.equal((await post("removeAdmin", "2", admin)).status, 400);
+  assert.equal((await post("removeAdmin", "3", sid)).status, 403);
+  assert.equal((await post("removeAdmin", "3", admin)).status, 200);
   const stored = (
     await db.query<{ credentials: string }>(
       "select credentials from telegram_settings",
