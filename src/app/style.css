@@ -167,6 +167,16 @@ main.wrap:has(.hero) {
   border-radius: 22px;
   background: linear-gradient(135deg, #d5e5fa, #c2d8f3);
 }
+.heroVisual[data-orientation="portrait"] {
+  overflow: visible;
+  background: none;
+}
+.heroVisual[data-orientation="portrait"] img {
+  width: auto;
+  max-width: 100%;
+  border-radius: 22px;
+  box-shadow: 0 12px 30px #345d9033;
+}
 .heroVisual img {
   display: block;
   width: 100%;
@@ -511,7 +521,7 @@ main.desk {
     border-radius: 16px;
   }
   .heroVisual[data-orientation="portrait"] {
-    height: clamp(290px, 95vw, 440px);
+    height: clamp(290px, 110vw, 500px);
   }
   .hero p {
     max-width: 100%;
