@@ -30,5 +30,5 @@ await db.exec(
 );
 if (process.env.LOCAL_PREVIEW)
   await db.exec(readFileSync("tests/visits.sql", "utf8"));
-await new PGLiteSocketServer({ db, port, host: "127.0.0.1" }).start();
+await new PGLiteSocketServer({ db, port, host: "127.0.0.1", maxConnections: 8 }).start();
 console.log("postgres://postgres@127.0.0.1:" + port + "/postgres");

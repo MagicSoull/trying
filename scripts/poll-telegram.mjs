@@ -18,6 +18,7 @@ export async function poll(child, fallback) {
       if (row) bot = open(row.credentials);
     } catch {
       console.warn("Не удалось прочитать настройки Telegram");
+      bot = null;
     } finally {
       await db.end().catch(() => {});
     }
