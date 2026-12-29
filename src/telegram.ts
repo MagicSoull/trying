@@ -69,13 +69,13 @@ export async function configureBot(
   if (userId === null) {
     check(setupAllowed(p.setupKey), "Неверный ключ настройки");
     const [existing] = await q(
-      s`select exists(select from users where role='admin' and tg is not null) present`,
+      s`select exists(select from users u join admin_ids a on a.tg=u.tg) present`,
     );
     check(!existing.present, "Администратор уже настроен", 409);
     check(p.token, "Укажите токен бота", 400);
   } else {
     const [user] = await q(
-      s`select tg,role from users where id=${userId} for update`,
+      s`select u.tg,case when exists(select from admin_ids a where a.tg=u.tg) then 'admin' else 'client' end role from users u where u.id=${userId} for update`,
     );
     check(
       user?.role === "admin" && user.tg && admins.includes(String(user.tg)),
@@ -133,7 +133,7 @@ export async function configureBot(
 export async function removeAdmin(q: Run, value: unknown, userId: number) {
   const tg = z.string().regex(/^[1-9][0-9]{0,19}$/).parse(value);
   await q(s`select pg_advisory_xact_lock(672801)`);
-  const [user] = await q(s`select tg,role from users where id=${userId} for update`);
+  const [user] = await q(s`select u.tg,case when exists(select from admin_ids a where a.tg=u.tg) then 'admin' else 'client' end role from users u where u.id=${userId} for update`);
   check(user?.role === "admin" && user.tg, "Нет доступа");
   check(String(user.tg) !== tg, "Нельзя удалить собственный доступ", 400);
   const [count] = await q(s`select count(*) n from admin_ids`);

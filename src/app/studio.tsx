@@ -349,6 +349,13 @@ export default function Studio({ data: d }: { data: Data }) {
               </article>
             ) : (
               <div className="stack">
+                {profile && u.telegramId && (
+                  <article>
+                    <b>Telegram ID</b>
+                    <p>{u.telegramId}</p>
+                    <span className="pill">{u.admin ? "Администратор" : u.role === "master" ? "Мастер" : "Клиент"}</span>
+                  </article>
+                )}
                 <div className="bar">
                   <h3>Мои записи</h3>
                   <span className="pill">

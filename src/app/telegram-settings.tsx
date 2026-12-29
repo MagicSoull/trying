@@ -86,7 +86,7 @@ export function TelegramSetup({
           <b>Текущие администраторы</b>
           {settings?.admins.map((id) => (
             <div className="bar" key={id}>
-              <span>{id}</span>
+              <span>{id} · {settings.registeredAdmins.includes(id) ? "Вход выполнен" : "Ещё не входил"}</span>
               <button type="button" className="danger" disabled={busy || settings.admins.length <= 1}
                 onClick={() => remove(id)}>Удалить доступ</button>
             </div>

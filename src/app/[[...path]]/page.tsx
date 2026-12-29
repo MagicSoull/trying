@@ -7,6 +7,7 @@ import { actor, run, staff, zone } from "../../db";
 import Studio from "../studio";
 import Desk from "../desk";
 import { TelegramSetup } from "../telegram-settings";
+import Link from "next/link";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ path?: string[] }> };
 export async function generateMetadata({ params }: Props) {
@@ -28,7 +29,7 @@ export default async function Page({ params }: Props) {
   if (page === "setup") {
     const [state] = process.env.DATABASE_URL
       ? await run(
-          s`select exists(select from users where role='admin' and tg is not null) present`,
+          s`select exists(select from users u join admin_ids a on a.tg=u.tg) present`,
         )
       : [];
     return state?.present ? (
@@ -66,7 +67,16 @@ export default async function Page({ params }: Props) {
     profile = page.startsWith("profile");
   const cookie = (await cookies()).get("sid")?.value;
   const u = cookie ? await actor(run, cookie) : null;
-  if (admin && u && !staff(u)) notFound();
+  if (admin && u && !staff(u)) return (
+    <main className="wrap narrow">
+      <article className="stack">
+        <h2>Нет доступа к админке</h2>
+        <p>Вы вошли с Telegram ID <b>{u.tg || "не указан"}</b>. Этот аккаунт не имеет доступа администратора.</p>
+        <p>Проверьте ID в настройках Telegram у действующего администратора или смените аккаунт.</p>
+        <Link className="btn" href="/profile">Перейти в профиль</Link>
+      </article>
+    </main>
+  );
   const full = admin && u?.role === "admin";
   const execute = process.env.DATABASE_URL ? run : async () => [];
   const masters = await execute(
@@ -115,10 +125,10 @@ export default async function Page({ params }: Props) {
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
   const [adminState] = await execute(
-    s`select exists(select from admin_ids) or exists(select from users where role='admin') present`,
+    s`select exists(select from admin_ids) present`,
   );
   const adminIds = full
-    ? await execute(s`select tg from admin_ids order by tg`)
+    ? await execute(s`select a.tg,exists(select from users u where u.tg=a.tg) as registered from admin_ids a order by a.tg`)
     : [];
   const [bot] = full
     ? await execute(s`select bot_name from telegram_settings`)
@@ -145,6 +155,7 @@ export default async function Page({ params }: Props) {
         ? {
             name: bot?.bot_name || process.env.BOT_NAME || "",
             admins: adminIds.length ? adminIds.map((a) => String(a.tg)) : [],
+            registeredAdmins: adminIds.filter((a) => a.registered).map((a) => String(a.tg)),
             encryptionReady: /^[a-f0-9]{64}$/i.test(
               process.env.CONFIG_ENCRYPTION_KEY || "",
             ),
@@ -173,6 +184,8 @@ export default async function Page({ params }: Props) {
       user: u && {
         id: u.id,
         name: u.name,
+        telegramId: u.tg,
+        role: u.role,
         mid: u.mid,
         admin: u.role === "admin",
       },

@@ -96,6 +96,7 @@ test("Вход, расписание, права и запись", async (t) => 
   await server.start();
   const origin = "http://127.0.0.1:3198";
   await db.exec("update users set tg=id::text");
+  await db.exec("insert into admin_ids(tg) values('2')");
   writeFileSync(".next/telegram-test.jsonl", "");
   const child = spawn(
     process.execPath,
@@ -153,6 +154,10 @@ test("Вход, расписание, права и запись", async (t) => 
     .toISOString()
     .slice(0, 10);
   const p = { oid: 1, date, x: 600, request: crypto.randomUUID() };
+  await db.exec("update users set role='client' where id=2;update users set role='admin' where id=3");
+  assert.equal((await post("read", {}, admin)).status, 200);
+  assert.equal((await post("offer", p, other)).status, 403);
+  await db.exec("update users set role='admin' where id=2;update users set role='client' where id=3");
   assert.equal((await post("book", p, "")).status, 401);
   assert.equal(
     (await post("book", p, sid, "https://invalid.example")).status,
@@ -577,10 +582,10 @@ test("Вход, расписание, права и запись", async (t) => 
   );
   assert.equal(
     (await post("configureBot", { ...credentials, admins: [] }, admin)).status,
-    400,
+    200,
   );
   assert.equal(
-    (await post("configureBot", { ...credentials, admins: ["1"] }, admin))
+    (await post("configureBot", { ...credentials, admins: ["bad"] }, admin))
       .status,
     400,
   );

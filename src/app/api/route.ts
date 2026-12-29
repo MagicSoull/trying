@@ -349,7 +349,7 @@ export async function POST(req: NextRequest) {
         for (const item of deliveries) {
           const masterName = "masterName" in item ? item.masterName : "";
           const recipients = await run(
-            s`select distinct u.tg,coalesce(m.name,${masterName}) name,a.body,u.id=${item.client} as customer from alerts a left join masters m on m.id=a.mid cross join users u where a.id=${item.notice} and ((u.role='admin' and ${item.toAdmins}) or (u.id=${item.client} and ${item.toClient})) and u.tg is not null`,
+            s`select distinct u.tg,coalesce(m.name,${masterName}) name,a.body,u.id=${item.client} as customer from alerts a left join masters m on m.id=a.mid cross join users u where a.id=${item.notice} and ((exists(select from admin_ids ai where ai.tg=u.tg) and ${item.toAdmins}) or (u.id=${item.client} and ${item.toClient})) and u.tg is not null`,
           );
           await Promise.all(
             recipients.map(async (r) => {

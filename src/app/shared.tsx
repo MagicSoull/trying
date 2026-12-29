@@ -47,7 +47,7 @@ export type Data = {
     hero_text: string;
     hero_image: string | null;
   };
-  telegram?: { name: string; admins: string[]; encryptionReady: boolean };
+  telegram?: { name: string; admins: string[]; registeredAdmins: string[]; encryptionReady: boolean };
   configured?: boolean;
   page: string;
   now: number;
@@ -55,7 +55,7 @@ export type Data = {
   offers: Offer[];
   works: { id: number; mid: number | null; key: string }[];
   visits: Visit[];
-  user?: { id: number; name: string; admin: boolean; mid: number };
+  user?: { id: number; name: string; telegramId: string | null; role: string; admin: boolean; mid: number };
   clients: { id: number; name: string; phone: string; notes: string }[];
   shifts: {
     mid: number;

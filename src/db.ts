@@ -43,13 +43,20 @@ export const zone = process.env.SALON_TZ || "Europe/Moscow";
 export type Actor = {
   id: number;
   name: string;
+  tg: string | null;
   role: string;
   mid: number | null;
 };
 export async function actor(q: Run, cookie: string) {
   return (
     await q<Actor>(
-      s`select u.id,u.name,role,m.id mid from sessions t join users u on t.uid=u.id left join masters m on m.uid=u.id and m.active where t.token=${hash(cookie)} and expires>now()`,
+      s`select u.id,u.name,u.tg,
+        case when exists(select from admin_ids a where a.tg=u.tg) then 'admin'
+          when u.role='admin' then case when m.id is null then 'client' else 'master' end
+          else u.role end as role,
+        m.id mid from sessions t join users u on t.uid=u.id
+        left join masters m on m.uid=u.id and m.active
+        where t.token=${hash(cookie)} and expires>now()`,
     )
   )[0];
 }
@@ -87,7 +94,7 @@ cross join lateral (
   union all
   select w.minute x from booking_windows w where m.window_mode and w.mid=m.id and w.day=${date}::date
 ) slots
-where exists(select from users where role='admin' and tg is not null) and o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and (m.window_mode or coalesce(not h.offday,extract(isodow from ${date}::date)=any(days))) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
+where exists(select from users u join admin_ids a on a.tg=u.tg) and o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and (m.window_mode or coalesce(not h.offday,extract(isodow from ${date}::date)=any(days))) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
 select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.id<>${ignore} and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`;
 }
 const when = slot.extend({
