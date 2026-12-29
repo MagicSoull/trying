@@ -349,13 +349,6 @@ export default function Studio({ data: d }: { data: Data }) {
               </article>
             ) : (
               <div className="stack">
-                {profile && u.telegramId && (
-                  <article>
-                    <b>Telegram ID</b>
-                    <p>{u.telegramId}</p>
-                    <span className="pill">{u.admin ? "Администратор" : u.role === "master" ? "Мастер" : "Клиент"}</span>
-                  </article>
-                )}
                 <div className="bar">
                   <h3>Мои записи</h3>
                   <span className="pill">
@@ -499,13 +492,20 @@ export default function Studio({ data: d }: { data: Data }) {
           </section>
         )}
       </main>
-      <footer>
-        <div className="wrap bar">
-          <Logo d={d} />
-          {p !== "contacts" && <>
-            <p>{d.address} {d.phone}</p>
-            <Link href="/contacts">Контакты</Link>
-          </>}
+      <footer className="siteFooter">
+        <div className="wrap footerGrid">
+          <div><Logo d={d} /></div>
+          <nav className="footerNav" aria-label="Разделы в подвале">
+            <h2>Разделы</h2>
+            {links.filter((_, i) => p !== "contacts" || nav[i][0] !== "contacts")}
+          </nav>
+          {p !== "contacts" && (
+            <section className="footerContacts" aria-label="Контакты студии">
+              <h2>Контакты</h2>
+              {d.address && <div><span>Адрес</span><Link href="/contacts">{d.address}</Link></div>}
+              {d.phone && <div><span>Телефон</span><a href={'tel:' + d.phone.replace(/[^+0-9]/g, '')}>{d.phone}</a></div>}
+            </section>
+          )}
         </div>
       </footer>
     </>
