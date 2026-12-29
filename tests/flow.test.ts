@@ -1,0 +1,168 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { chromium } from "@playwright/test";
+import { hash, token } from "../src/db";
+test("Вход, расписание, права и запись", async (t) => {
+  const db = await PGlite.create({ extensions: { btree_gist } });
+  for (const f of ["scripts/001.sql", "tests/seed.sql"])
+    await db.exec(readFileSync(f, "utf8"));
+  const sid = token(),
+    admin = token(),
+    other = token(),
+    master = token();
+  await db.exec(
+    "insert into users(name,role) values ('Антон','client'),('Администратор','admin'),('Ирина','client'),('Алла','master');update masters set uid=4 where id=2",
+  );
+  for (const [i, v] of [sid, admin, other, master].entries())
+    await db.query(
+      "insert into sessions values($1,$2,now()+interval '1 hour')",
+      [hash(v), i + 1],
+    );
+  const server = new PGLiteSocketServer({ db, port: 55492, host: "127.0.0.1" });
+  await server.start();
+  const origin = "http://127.0.0.1:3198";
+  const child = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "-p",
+      "3198",
+      "-H",
+      "127.0.0.1",
+    ],
+    {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        DATABASE_URL: "postgres://postgres@127.0.0.1:55492/postgres",
+        APP_URL: origin,
+        WEBHOOK_SECRET: token(),
+        BOT_TOKEN: "",
+        SALON_TZ: "Europe/Moscow",
+        PG_MAX: "1",
+      },
+    },
+  );
+  t.after(async () => {
+    child.kill();
+    await server.stop();
+    await db.close();
+  });
+  await new Promise((r) => setTimeout(r, 2400));
+  const post = async (
+    action: string,
+    data: unknown,
+    cookie = sid,
+    source = origin,
+  ) => {
+    const r = await fetch(origin + "/api", {
+      method: "POST",
+      headers: { origin: source, "x-lazur": "1", cookie: "sid=" + cookie },
+      body: JSON.stringify({ action, data }),
+    });
+    const body = await r.json();
+    if (r.status === 500) console.log(action, body);
+    return { status: r.status, body };
+  };
+  const date = new Date(
+    Date.now() + ((8 - new Date().getUTCDay()) % 7 || 7) * 86400000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  const p = { oid: 1, date, x: 600, request: crypto.randomUUID() };
+  assert.equal((await post("book", p, "")).status, 401);
+  assert.equal(
+    (await post("book", p, sid, "https://invalid.example")).status,
+    403,
+  );
+  assert.equal((await post("offer", p)).status, 403);
+  assert.equal((await post("slots", { oid: "1 OR true", date })).status, 400);
+  assert.equal(
+    (await fetch(origin + "/api?telegram", { method: "POST" })).status,
+    403,
+  );
+  const slots = await post("slots", p);
+  assert.equal(slots.body[0], 600);
+  assert.equal((await post("book", p)).status, 200);
+  assert.equal((await post("book", p)).status, 200);
+  assert.equal(
+    (await post("book", { ...p, x: 615, request: crypto.randomUUID() }, other))
+      .status,
+    409,
+  );
+  assert.equal(
+    (await post("status", { id: 1, status: "cancel" }, master)).status,
+    403,
+  );
+  assert.equal(
+    (await post("move", { ...p, id: 1, x: 720 }, admin)).status,
+    200,
+  );
+  assert.equal(
+    (await post("status", { id: 1, status: "cancel" }, admin)).status,
+    200,
+  );
+  const pair = await Promise.all(
+    [sid, other].map((c) =>
+      post("book", { ...p, request: crypto.randomUUID() }, c),
+    ),
+  );
+  assert.deepEqual(pair.map((r) => r.status).sort(), [200, 409]);
+  const get = async (path: string, c: string) =>
+    (await fetch(origin + path, { headers: { cookie: "sid=" + c } })).text();
+  assert.match(await get("/admin", admin), /Расписание/);
+  assert.doesNotMatch(await get("/admin", sid), /Администратор/);
+  assert.doesNotMatch(await get("/profile", other), /Антон/);
+  const key = token();
+  await db.query(
+    "insert into tickets values('ticket',$1,'999','Елена',now()+interval '1 min')",
+    [hash(key)],
+  );
+  const finish = async () =>
+    await (
+      await fetch(origin + "/api", {
+        method: "POST",
+        headers: { origin, "x-lazur": "1", cookie: "browser=" + key },
+        body: JSON.stringify({ action: "finish" }),
+      })
+    ).json();
+  assert.equal((await finish()).ok, true);
+  assert.equal((await finish()).ok, false);
+  await db.query(
+    "insert into tickets values('expired',$1,'999','Елена',now()-interval '1 min')",
+    [hash(key)],
+  );
+  assert.equal((await finish()).ok, false);
+  if (process.env.UI_CHECK) {
+    const browser = await chromium.launch({ channel: "chrome" });
+    try {
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(origin);
+        await page.waitForLoadState("networkidle");
+        await page.screenshot({ path: ".next/home" + width + ".png" });
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        await page.locator(".service").first().click();
+        await page.locator("input[type=date]").fill(date);
+        await page.getByText("12:00", { exact: true }).click({ timeout: 5000 });
+        await page.getByText("Войти через Telegram").waitFor({ timeout: 4000 });
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  }
+});

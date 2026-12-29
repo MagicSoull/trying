@@ -1,0 +1,90 @@
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { sql as s } from "drizzle-orm";
+import { actor, run, staff, zone } from "../../db";
+import Studio from "../studio";
+import Desk from "../desk";
+export const dynamic = "force-dynamic";
+type Props = { params: Promise<{ path?: string[] }> };
+export async function generateMetadata({ params }: Props) {
+  return {
+    robots: {
+      index: !["admin", "profile", "booking"].includes(
+        (await params).path?.[0] || "",
+      ),
+    },
+  };
+}
+export default async function Page({ params }: Props) {
+  const page = (await params).path?.join("/") || "";
+  if (
+    ![
+      "",
+      "masters",
+      "portfolio",
+      "services",
+      "contacts",
+      "booking",
+      "profile",
+      "profile/appointments",
+      "admin",
+    ].includes(page) &&
+    !/^masters\/\d+$/.test(page)
+  )
+    notFound();
+  const admin = page === "admin",
+    profile = page.startsWith("profile");
+  const cookie = (await cookies()).get("sid")?.value;
+  const u = cookie ? await actor(run, cookie) : null;
+  if (admin && u && !staff(u)) notFound();
+  const full = admin && u?.role === "admin";
+  const execute = process.env.DATABASE_URL ? run : async () => [];
+  const masters = await execute(
+    s`select id,name,bio,photo,opens,closes,days,active from masters where active or ${!!full} order by id`,
+  );
+  const offers = await execute(
+    s`select o.* from offers o join masters m on m.id=o.mid where o.active and m.active or ${!!full} order by o.id`,
+  );
+  const works = await execute(
+    s`select w.* from works w join masters m on m.id=w.mid where m.active or ${!!full} order by w.id desc`,
+  );
+  if (
+    page.includes("masters/") &&
+    !masters.some((m) => String(m.id) === page.split("/")[1])
+  )
+    notFound();
+  const visits =
+    u && (admin || profile)
+      ? await run(
+          s`select v.*,c.name,c.phone from visits v left join users c on v.uid=c.id where ${admin ? (full ? s`true` : s`v.mid=${u.mid}`) : s`v.uid=${u.id}`} order by start_at`,
+        )
+      : [];
+  const alerts =
+    admin && u
+      ? await run(
+          s`select a.*,seen.uid is null unread from alerts a left join seen on aid=a.id and seen.uid=${u.id} where ${!!full} or a.mid=${u.mid} order by a.id desc limit 100`,
+        )
+      : [];
+  const clients = full
+    ? await run(
+        s`select id,name,phone,notes from users where exists(select from visits where uid=users.id) order by name`,
+      )
+    : [];
+  const data = JSON.parse(
+    JSON.stringify({
+      page,
+      masters,
+      offers,
+      works,
+      visits,
+      alerts,
+      clients,
+      user: u && { id: u.id, name: u.name, mid: u.mid, admin: full },
+      zone,
+      media: process.env.MEDIA_URL || "",
+      address: process.env.ADDRESS,
+      phone: process.env.PHONE,
+    }),
+  );
+  return admin && u ? <Desk data={data} /> : <Studio data={data} />;
+}
