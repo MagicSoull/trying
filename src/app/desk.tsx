@@ -434,7 +434,7 @@ export default function Desk({ data: d }: { data: Data }) {
                 </h3>
                 <p>
                   Отменено: {vs.filter((v) => v.status === "cancel").length} ·
-                  Оплаченные услуги по статусу «Завершена»:{" "}
+                  Сумма завершённых услуг:{" "}
                   {price(
                     vs.reduce(
                       (n, v) => n + (v.status === "done" ? v.price : 0),

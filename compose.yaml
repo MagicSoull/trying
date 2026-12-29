@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:17
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: lazur
+      POSTGRES_USER: lazur
+      POSTGRES_PASSWORD: local
+    volumes:
+      - salon:/var/lib/postgresql/data
+volumes:
+  salon:
