@@ -58,6 +58,12 @@ nav {
   height: 42px;
   object-fit: contain;
 }
+.heroPreview {
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 12px;
+}
 .brandPreview {
   width: 100px;
   height: 100px;
@@ -126,7 +132,7 @@ main.wrap:has(.hero) {
 .hero {
   background:
     linear-gradient(90deg, #eaf3ff 24%, #eaf3ffef 34%, #eaf3ff00 60%),
-    url("/hero.png") right center/auto 109% no-repeat,
+    var(--hero-image, url("/hero.png")) right center/auto 109% no-repeat,
     #eaf3ff;
   border-radius: 32px;
   padding: clamp(52px, 6vw, 90px) 5.6%;
@@ -170,6 +176,7 @@ p {
   overflow-wrap: anywhere;
 }
 .hero p {
+  white-space: pre-line;
   font-size: 18px;
   max-width: min(410px, 44%);
   color: #384f6a;
@@ -434,7 +441,7 @@ main.desk {
     background:
       linear-gradient(#eaf3ff 0%, #eaf3ff00 33%) bottom center/100% 69vw
         no-repeat,
-      url("/hero.png") center bottom/112% auto no-repeat,
+      var(--hero-image, url("/hero.png")) center bottom/112% auto no-repeat,
       #eaf3ff;
     border-radius: 22px;
   }

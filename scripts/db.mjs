@@ -10,6 +10,7 @@ try {
   await db.query(readFileSync("scripts/003.sql", "utf8"));
   await db.query(readFileSync("scripts/004.sql", "utf8"));
   await db.query(readFileSync("scripts/005.sql", "utf8"));
+  await db.query(readFileSync("scripts/006.sql", "utf8"));
   const [action, id] = process.argv.slice(2);
   if (action === "admin") {
     if (

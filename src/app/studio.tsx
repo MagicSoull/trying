@@ -172,7 +172,16 @@ export default function Studio({ data: d }: { data: Data }) {
       </header>
       <main className="wrap">
         {home && (
-          <section className="hero">
+          <section
+            className="hero"
+            style={
+              d.branding.hero_image
+                ? ({
+                    "--hero-image": `url(${JSON.stringify(mediaUrl(d.media, d.branding.hero_image))})`,
+                  } as React.CSSProperties)
+                : undefined
+            }
+          >
             <h1>
               {d.branding.hero_title}
               {d.branding.hero_accent && (

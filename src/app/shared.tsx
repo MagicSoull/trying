@@ -42,6 +42,7 @@ export type Data = {
     hero_title: string;
     hero_accent: string;
     hero_text: string;
+    hero_image: string | null;
   };
   page: string;
   now: number;

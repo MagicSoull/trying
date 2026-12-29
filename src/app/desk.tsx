@@ -708,7 +708,8 @@ export default function Desk({ data: d }: { data: Data }) {
                 </label>
                 <label>
                   Описание
-                  <input
+                  <textarea
+                    rows={5}
                     name="hero_text"
                     required
                     maxLength={400}
@@ -720,13 +721,15 @@ export default function Desk({ data: d }: { data: Data }) {
             </article>
             <article className="stack">
               <h3>Логотип</h3>
-              {d.branding.logo && (
-                <img
-                  className="brandPreview"
-                  src={mediaUrl(d.media, d.branding.logo)}
-                  alt="Логотип"
-                />
-              )}
+              <img
+                className="brandPreview"
+                src={
+                  d.branding.logo
+                    ? mediaUrl(d.media, d.branding.logo)
+                    : "/brand.svg"
+                }
+                alt="Логотип"
+              />
               <form className="stack" onSubmit={submit("upload")}>
                 <input type="hidden" name="kind" value="logo" />
                 <input
@@ -740,6 +743,33 @@ export default function Desk({ data: d }: { data: Data }) {
               {d.branding.logo && (
                 <button onClick={() => send("resetLogo")}>
                   Вернуть стандартный логотип
+                </button>
+              )}
+            </article>
+            <article className="stack">
+              <h3>Изображение главного экрана</h3>
+              <img
+                className="heroPreview"
+                src={
+                  d.branding.hero_image
+                    ? mediaUrl(d.media, d.branding.hero_image)
+                    : "/hero.png"
+                }
+                alt="Предпросмотр Hero"
+              />
+              <form className="stack" onSubmit={submit("upload")}>
+                <input type="hidden" name="kind" value="hero" />
+                <input
+                  name="file"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  required
+                />
+                {save}
+              </form>
+              {d.branding.hero_image && (
+                <button onClick={() => send("resetHero")}>
+                  Вернуть стандартное изображение
                 </button>
               )}
             </article>

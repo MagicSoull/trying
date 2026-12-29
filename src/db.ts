@@ -290,6 +290,10 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     return;
   }
   check(u.role === "admin");
+  if (a === "resetHero") {
+    await q(s`update branding set hero_image=null`);
+    return;
+  }
   if (a === "resetLogo") {
     await q(s`update branding set logo=null`);
     return;

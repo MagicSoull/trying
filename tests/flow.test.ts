@@ -40,6 +40,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/003.sql",
     "scripts/004.sql",
     "scripts/005.sql",
+    "scripts/006.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -269,7 +270,7 @@ test("Вход, расписание, права и запись", async (t) => 
     })
     .png()
     .toBuffer();
-  for (const kind of ["logo", "general"]) {
+  for (const kind of ["logo", "general", "hero"]) {
     const form = new FormData();
     form.set("kind", kind);
     form.set(
@@ -293,6 +294,11 @@ test("Вход, расписание, права и запись", async (t) => 
     (await db.query("select * from works where mid is null")).rows.length,
     1,
   );
+  assert.ok(
+    (await db.query<{ hero_image: string }>("select hero_image from branding"))
+      .rows[0].hero_image,
+  );
+  await post("resetHero", null, admin);
   await post("resetLogo", null, admin);
   const general = (
     await db.query<{ id: number }>("select id from works where mid is null")

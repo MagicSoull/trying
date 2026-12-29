@@ -190,7 +190,7 @@ export async function POST(req: NextRequest) {
       const form = await req.formData(),
         file = form.get("file"),
         kind = z
-          .enum(["photo", "work", "general", "logo"])
+          .enum(["photo", "work", "general", "logo", "hero"])
           .parse(form.get("kind")),
         mid =
           kind === "photo" || kind === "work"
@@ -244,7 +244,9 @@ export async function POST(req: NextRequest) {
           ? s`update masters set photo=${key} where id=${mid}`
           : kind === "logo"
             ? s`update branding set logo=${key}`
-            : s`insert into works(mid,key) values(${mid},${key})`,
+            : kind === "hero"
+              ? s`update branding set hero_image=${key}`
+              : s`insert into works(mid,key) values(${mid},${key})`,
       );
       return json();
     }

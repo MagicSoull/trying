@@ -86,7 +86,7 @@ export default async function Page({ params }: Props) {
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
   const [branding] = await execute(
-    s`select name,logo,hero_title,hero_accent,hero_text from branding`,
+    s`select name,logo,hero_title,hero_accent,hero_text,hero_image from branding`,
   );
   const [contact] = await execute(s`select address,phone,email from contacts`);
   const exceptions = ["contacts", "booking", "admin"].includes(page)
@@ -103,6 +103,7 @@ export default async function Page({ params }: Props) {
       branding: branding ?? {
         name: "Лазурь",
         logo: null,
+        hero_image: null,
         hero_title: "Время",
         hero_accent: "для себя",
         hero_text:
