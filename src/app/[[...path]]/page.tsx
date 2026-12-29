@@ -11,10 +11,11 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ path?: string[] }> };
 export async function generateMetadata({ params }: Props) {
   const [brand] = process.env.DATABASE_URL
-    ? await run(s`select name from branding`)
+    ? await run(s`select name,hero_text from branding`)
     : [];
   return {
-    title: brand?.name || "Лазурь",
+    title: String(brand?.name || "Студия красоты"),
+    description: String(brand?.hero_text || "Услуги мастеров и онлайн-запись."),
     robots: {
       index: !["admin", "profile", "booking", "setup"].includes(
         (await params).path?.[0] || "",

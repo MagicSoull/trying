@@ -80,7 +80,7 @@ async function webhook(req: NextRequest) {
     )
       await telegram(bot, "sendMessage", {
         chat_id: m.chat.id,
-        text: "Войти в Лазурь? Подтвердите, только если сами открыли сайт и запросили вход. Никому не пересылайте ссылку.",
+        text: "Подтвердите вход на сайт, только если сами запросили его. Никому не пересылайте ссылку.",
         reply_markup: {
           inline_keyboard: [[{ text: "Подтвердить вход", callback_data: key }]],
         },
@@ -322,6 +322,7 @@ export async function POST(req: NextRequest) {
         }
         const bot = await botConfig(run);
         if (!bot) return;
+        const [brand] = await run(s`select name from branding`);
         for (const item of deliveries) {
           const masterName = "masterName" in item ? item.masterName : "";
           const recipients = await run(
@@ -333,7 +334,7 @@ export async function POST(req: NextRequest) {
                 await telegram(bot, "sendMessage", {
                   chat_id: r.tg,
                   text:
-                    "Лазурь · " +
+                    String(brand?.name || "Студия") + " · " +
                     r.name +
                     "\n" +
                     (r.customer

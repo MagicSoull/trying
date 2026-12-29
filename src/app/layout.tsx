@@ -3,8 +3,8 @@ import "@fontsource-variable/inter";
 import "../styles/azure.css";
 import "./style.css";
 export const metadata = {
-  title: "Лазурь — студия красоты",
-  description: "Маникюр, стрижки и укладки. Онлайн-запись к мастеру.",
+  title: "Студия красоты",
+  description: "Услуги мастеров и онлайн-запись.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
