@@ -1,4 +1,5 @@
 "use client";
+import { mediaUrl } from "./shared";
 import { useState, useRef } from "react";
 import {
   Flower2,
@@ -156,11 +157,11 @@ export function Portfolio({
         aria-label="Увеличить работу"
         onClick={() => dialog.current?.showModal()}
       >
-        <img className="slideBg" alt="" src={media + work.key} />
+        <img className="slideBg" alt="" src={mediaUrl(media, work.key)} />
         <img
           key={work.id}
           className="slideImage"
-          src={media + work.key}
+          src={mediaUrl(media, work.key)}
           alt={"Работа " + (i + 1)}
         />
         <Expand />
@@ -172,7 +173,7 @@ export function Portfolio({
         </button>
       )}
       <dialog className="viewer" ref={dialog}>
-        <img alt="Работа мастера" src={media + work.key} />
+        <img alt="Работа мастера" src={mediaUrl(media, work.key)} />
         <div className="bar">
           {controls}
           <button onClick={() => dialog.current?.close()}>Закрыть</button>

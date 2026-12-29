@@ -1,0 +1,2 @@
+create table if not exists branding(singleton boolean primary key default true check(singleton),name text not null,logo text,hero_title text not null,hero_accent text not null,hero_text text not null);
+insert into branding(name,hero_title,hero_accent,hero_text) values('Лазурь','Время','для себя','Маникюр, стрижки и укладки в уютной студии. Выбирайте мастера и удобное время онлайн.') on conflict do nothing;

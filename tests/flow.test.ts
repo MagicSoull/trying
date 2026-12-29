@@ -39,6 +39,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/002.sql",
     "scripts/003.sql",
     "scripts/004.sql",
+    "scripts/005.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -81,6 +82,7 @@ test("Вход, расписание, права и запись", async (t) => 
         BOT_TOKEN: "test",
         SALON_TZ: "Europe/Moscow",
         PG_MAX: "1",
+        LOCAL_MEDIA_DIR: process.cwd() + "/.next/test-media",
       },
     },
   );
@@ -232,6 +234,70 @@ test("Вход, расписание, права и запись", async (t) => 
   assert.match(await get("/admin", admin), /Расписание/);
   assert.doesNotMatch(await get("/admin", sid), /Администратор/);
   assert.doesNotMatch(await get("/profile", other), /Антон/);
+  assert.equal(
+    (
+      await post("branding", {
+        name: "Салон",
+        hero_title: "Привет",
+        hero_accent: "мир",
+        hero_text: "Описание",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await post(
+        "branding",
+        {
+          name: "Салон",
+          hero_title: "Привет",
+          hero_accent: "мир",
+          hero_text: "Описание",
+        },
+        admin,
+      )
+    ).status,
+    200,
+  );
+  assert.match(await get("/", admin), /Салон/);
+  const image = await (
+    await import("sharp")
+  )
+    .default({
+      create: { width: 20, height: 20, channels: 3, background: "blue" },
+    })
+    .png()
+    .toBuffer();
+  for (const kind of ["logo", "general"]) {
+    const form = new FormData();
+    form.set("kind", kind);
+    form.set(
+      "file",
+      new Blob([new Uint8Array(image)], { type: "image/png" }),
+      "image.png",
+    );
+    const upload = (cookie: string) =>
+      fetch(origin + "/api", {
+        method: "POST",
+        headers: { origin, "x-lazur": "1", cookie: "sid=" + cookie },
+        body: form,
+      });
+    assert.equal((await upload(sid)).status, 403);
+    assert.equal((await upload(admin)).status, 200);
+  }
+  const logo = (await db.query<{ logo: string }>("select logo from branding"))
+    .rows[0].logo;
+  assert.equal((await fetch(origin + "/api/media/" + logo)).status, 200);
+  assert.equal(
+    (await db.query("select * from works where mid is null")).rows.length,
+    1,
+  );
+  await post("resetLogo", null, admin);
+  const general = (
+    await db.query<{ id: number }>("select id from works where mid is null")
+  ).rows[0];
+  await post("remove", general.id, admin);
   const key = token();
   await db.query(
     "insert into tickets values('ticket',$1,'999','Елена',now()+interval '1 min')",

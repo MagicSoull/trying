@@ -290,6 +290,24 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     return;
   }
   check(u.role === "admin");
+  if (a === "resetLogo") {
+    await q(s`update branding set logo=null`);
+    return;
+  }
+  if (a === "branding") {
+    const p = z
+      .object({
+        name,
+        hero_title: z.string().trim().min(1).max(80),
+        hero_accent: z.string().trim().max(80),
+        hero_text: z.string().trim().min(1).max(400),
+      })
+      .parse(b);
+    await q(
+      s`update branding set name=${p.name},hero_title=${p.hero_title},hero_accent=${p.hero_accent},hero_text=${p.hero_text}`,
+    );
+    return;
+  }
   if (a === "contacts") {
     const p = z
       .object({

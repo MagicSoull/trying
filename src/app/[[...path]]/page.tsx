@@ -9,7 +9,11 @@ import Desk from "../desk";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ path?: string[] }> };
 export async function generateMetadata({ params }: Props) {
+  const [brand] = process.env.DATABASE_URL
+    ? await run(s`select name from branding`)
+    : [];
   return {
+    title: brand?.name || "Лазурь",
     robots: {
       index: !["admin", "profile", "booking"].includes(
         (await params).path?.[0] || "",
@@ -48,7 +52,7 @@ export default async function Page({ params }: Props) {
     s`select o.* from offers o join masters m on m.id=o.mid where o.active and m.active or ${!!full} order by o.id`,
   );
   const works = await execute(
-    s`select w.* from works w join masters m on m.id=w.mid where m.active or ${!!full} order by w.id desc`,
+    s`select w.* from works w left join masters m on m.id=w.mid where w.mid is null or m.active or ${!!full} order by w.id desc`,
   );
   if (
     page.includes("masters/") &&
@@ -81,6 +85,9 @@ export default async function Page({ params }: Props) {
   const [policy] = await execute(
     s`select extract(epoch from now())*1000 as millis,horizon,from_day::text as start,to_day::text as finish from policy`,
   );
+  const [branding] = await execute(
+    s`select name,logo,hero_title,hero_accent,hero_text from branding`,
+  );
   const [contact] = await execute(s`select address,phone,email from contacts`);
   const exceptions = ["contacts", "booking", "admin"].includes(page)
     ? await execute(
@@ -93,6 +100,14 @@ export default async function Page({ params }: Props) {
   );
   const data = JSON.parse(
     JSON.stringify({
+      branding: branding ?? {
+        name: "Лазурь",
+        logo: null,
+        hero_title: "Время",
+        hero_accent: "для себя",
+        hero_text:
+          "Маникюр, стрижки и укладки в уютной студии. Выбирайте мастера и удобное время онлайн.",
+      },
       page,
       now: Number(policy?.millis ?? 0),
       policy,
@@ -105,7 +120,9 @@ export default async function Page({ params }: Props) {
       clients,
       user: u && { id: u.id, name: u.name, mid: u.mid, admin: full },
       zone,
-      media: process.env.MEDIA_URL || "",
+      media: process.env.LOCAL_MEDIA_DIR
+        ? "/api/media/"
+        : process.env.MEDIA_URL || "",
       address: contact?.address ?? process.env.ADDRESS,
       phone: contact?.phone ?? process.env.PHONE,
       email: contact?.email ?? process.env.CONTACT_EMAIL,

@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import {
   Data,
+  mediaUrl,
   Booking,
   Book,
   Login,
@@ -29,29 +30,37 @@ const nav = [
   ["portfolio", "Работы"],
   ["contacts", "Контакты"],
 ];
-function Logo() {
+function Logo({ d }: { d: Data }) {
   return (
     <Link className="logo" href="/">
-      <svg
-        width="42"
-        height="42"
-        viewBox="0 0 48 48"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      >
-        {Array.from({ length: 8 }, (_, i) => (
-          <ellipse
-            key={i}
-            cx="24"
-            cy="13.8"
-            rx="6"
-            ry="11"
-            transform={`rotate(${i * 45} 24 24)`}
-          />
-        ))}
-      </svg>
-      Лазурь
+      {d.branding.logo ? (
+        <img
+          className="brandLogo"
+          src={mediaUrl(d.media, d.branding.logo)}
+          alt=""
+        />
+      ) : (
+        <svg
+          width="42"
+          height="42"
+          viewBox="0 0 48 48"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          {Array.from({ length: 8 }, (_, i) => (
+            <ellipse
+              key={i}
+              cx="24"
+              cy="13.8"
+              rx="6"
+              ry="11"
+              transform={`rotate(${i * 45} 24 24)`}
+            />
+          ))}
+        </svg>
+      )}
+      <span>{d.branding.name}</span>
     </Link>
   );
 }
@@ -137,7 +146,7 @@ export default function Studio({ data: d }: { data: Data }) {
     <>
       <header>
         <div className="wrap bar">
-          <Logo />
+          <Logo d={d} />
           <nav className={open ? "show" : ""}>{links}</nav>
           <div className="row">
             <Link
@@ -164,19 +173,16 @@ export default function Studio({ data: d }: { data: Data }) {
       <main className="wrap">
         {home && (
           <section className="hero">
-            <div className="eyebrow">
-              <i />
-              Студия красоты
-            </div>
             <h1>
-              Время
-              <br />
-              <em>для себя</em>
+              {d.branding.hero_title}
+              {d.branding.hero_accent && (
+                <>
+                  <br />
+                  <em>{d.branding.hero_accent}</em>
+                </>
+              )}
             </h1>
-            <p>
-              Маникюр, стрижки и укладки в уютной студии. Выбирайте мастера и
-              удобное время онлайн.
-            </p>
+            <p>{d.branding.hero_text}</p>
             <div className="row">
               <Link className="btn" href="/booking">
                 <CalendarDays size={20} />
@@ -195,7 +201,7 @@ export default function Studio({ data: d }: { data: Data }) {
               {masters.map((m) => (
                 <article key={m.id} className="person professional">
                   {m.photo ? (
-                    <img alt={m.name} src={d.media + m.photo} />
+                    <img alt={m.name} src={mediaUrl(d.media, m.photo)} />
                   ) : (
                     <span className="initial">{m.name[0]}</span>
                   )}
@@ -423,7 +429,7 @@ export default function Studio({ data: d }: { data: Data }) {
       </main>
       <footer>
         <div className="wrap bar">
-          <Logo />
+          <Logo d={d} />
           <p>
             {d.address} {d.phone}
           </p>

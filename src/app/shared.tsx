@@ -36,11 +36,18 @@ export type Visit = Offer & {
   status: string;
 };
 export type Data = {
+  branding: {
+    name: string;
+    logo: string | null;
+    hero_title: string;
+    hero_accent: string;
+    hero_text: string;
+  };
   page: string;
   now: number;
   masters: Master[];
   offers: Offer[];
-  works: { id: number; mid: number; key: string }[];
+  works: { id: number; mid: number | null; key: string }[];
   visits: Visit[];
   user?: { id: number; name: string; admin: boolean; mid: number };
   clients: { id: number; name: string; phone: string; notes: string }[];
@@ -66,6 +73,8 @@ export type Data = {
   hours?: string;
   phone: string;
 };
+export const mediaUrl = (base: string, key: string) =>
+  key.startsWith("/") ? key : base + key;
 export const statuses: Record<string, string> = {
   new: "Новая",
   confirmed: "Подтверждена",

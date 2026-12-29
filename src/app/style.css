@@ -53,6 +53,16 @@ nav {
   letter-spacing: -1.6px;
   gap: 9px;
 }
+.brandLogo {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.brandPreview {
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
+}
 .logo svg,
 .blue,
 em,

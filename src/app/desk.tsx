@@ -7,6 +7,7 @@ import { Theme, presetGpnDefault } from "@consta/uikit/Theme";
 import { Badge } from "@consta/uikit/Badge";
 import {
   Data,
+  mediaUrl,
   Visit,
   Booking,
   api,
@@ -26,6 +27,8 @@ const tabs = [
   "Услуги",
   "Клиенты",
   "Контакты",
+  "Оформление",
+  "Портфолио",
 ];
 export default function Desk({ data: d }: { data: Data }) {
   const u = d.user!,
@@ -105,7 +108,9 @@ export default function Desk({ data: d }: { data: Data }) {
     <Theme preset={presetGpnDefault}>
       <main className="wrap desk">
         <div className="bar">
-          <h3>Лазурь / {u.name}</h3>
+          <h3>
+            {d.branding.name} / {u.name}
+          </h3>
           <button onClick={() => send("logout")}>Выйти</button>
         </div>
         <div className="row">
@@ -530,7 +535,11 @@ export default function Desk({ data: d }: { data: Data }) {
             <article className="masterPanel" key={m?.id || 0}>
               <div className="row">
                 {m?.photo && (
-                  <img className="portrait" src={d.media + m.photo} alt="" />
+                  <img
+                    className="portrait"
+                    src={mediaUrl(d.media, m.photo)}
+                    alt=""
+                  />
                 )}
                 <div>
                   <h3>{m?.name || "Добавить мастера"}</h3>
@@ -666,6 +675,99 @@ export default function Desk({ data: d }: { data: Data }) {
               </form>
             </article>
           ))}
+        {tab === 8 && u.admin && (
+          <div className="grid2">
+            <article>
+              <form className="stack" onSubmit={submit("branding")}>
+                <h3>Название и главный экран</h3>
+                <label>
+                  Название салона
+                  <input
+                    name="name"
+                    required
+                    maxLength={70}
+                    defaultValue={d.branding.name}
+                  />
+                </label>
+                <label>
+                  Заголовок Hero
+                  <input
+                    name="hero_title"
+                    required
+                    maxLength={80}
+                    defaultValue={d.branding.hero_title}
+                  />
+                </label>
+                <label>
+                  Выделенная строка
+                  <input
+                    name="hero_accent"
+                    maxLength={80}
+                    defaultValue={d.branding.hero_accent}
+                  />
+                </label>
+                <label>
+                  Описание
+                  <input
+                    name="hero_text"
+                    required
+                    maxLength={400}
+                    defaultValue={d.branding.hero_text}
+                  />
+                </label>
+                {save}
+              </form>
+            </article>
+            <article className="stack">
+              <h3>Логотип</h3>
+              {d.branding.logo && (
+                <img
+                  className="brandPreview"
+                  src={mediaUrl(d.media, d.branding.logo)}
+                  alt="Логотип"
+                />
+              )}
+              <form className="stack" onSubmit={submit("upload")}>
+                <input type="hidden" name="kind" value="logo" />
+                <input
+                  name="file"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  required
+                />
+                {save}
+              </form>
+              {d.branding.logo && (
+                <button onClick={() => send("resetLogo")}>
+                  Вернуть стандартный логотип
+                </button>
+              )}
+            </article>
+          </div>
+        )}
+        {tab === 9 && u.admin && (
+          <article className="stack">
+            <h3>Общие работы салона</h3>
+            <p>Фотографии без привязки к мастеру.</p>
+            <form className="row" onSubmit={submit("upload")}>
+              <input type="hidden" name="kind" value="general" />
+              <input
+                name="file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                required
+              />
+              {save}
+            </form>
+            <Portfolio
+              media={d.media}
+              works={d.works.filter((w) => w.mid === null)}
+              remove={(id) => {
+                if (confirm("Убрать работу из портфолио?")) send("remove", id);
+              }}
+            />
+          </article>
+        )}
         {tab === 7 && u.admin && (
           <div className="grid2">
             <article>

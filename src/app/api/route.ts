@@ -17,6 +17,8 @@ import {
   id,
 } from "../../db";
 import sharp from "sharp";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 const env = process.env;
 const opts = {
@@ -187,9 +189,25 @@ export async function POST(req: NextRequest) {
       check((await actor(run, sid))?.role === "admin");
       const form = await req.formData(),
         file = form.get("file"),
-        mid = id.parse(form.get("mid"));
+        kind = z
+          .enum(["photo", "work", "general", "logo"])
+          .parse(form.get("kind")),
+        mid =
+          kind === "photo" || kind === "work"
+            ? id.parse(form.get("mid"))
+            : null;
+      if (mid)
+        check(
+          (await run(s`select id from masters where id=${mid}`)).length,
+          "Мастер не найден",
+          404,
+        );
       check(file instanceof File && file.size <= 4000000, "Максимум 4 МБ", 413);
-      check(env.S3_BUCKET && env.MEDIA_URL, "Хранилище не подключено", 503);
+      check(
+        env.LOCAL_MEDIA_DIR || (env.S3_BUCKET && env.MEDIA_URL),
+        "Хранилище не подключено",
+        503,
+      );
       const image = sharp(Buffer.from(await file.arrayBuffer()), {
         limitInputPixels: 24000000,
       });
@@ -199,26 +217,34 @@ export async function POST(req: NextRequest) {
         400,
       );
       const key = token() + ".webp";
-      await new S3Client({
-        endpoint: env.S3_ENDPOINT,
-        region: env.AWS_REGION || "auto",
-        forcePathStyle: true,
-      }).send(
-        new PutObjectCommand({
-          Bucket: env.S3_BUCKET,
-          Key: key,
-          ContentType: "image/webp",
-          Body: await image
-            .rotate()
-            .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
-            .webp()
-            .toBuffer(),
-        }),
-      );
+      const body = await image
+        .rotate()
+        .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+        .webp()
+        .toBuffer();
+      if (env.LOCAL_MEDIA_DIR) {
+        await mkdir(env.LOCAL_MEDIA_DIR, { recursive: true });
+        await writeFile(join(env.LOCAL_MEDIA_DIR, key), body);
+      } else {
+        await new S3Client({
+          endpoint: env.S3_ENDPOINT,
+          region: env.AWS_REGION || "auto",
+          forcePathStyle: true,
+        }).send(
+          new PutObjectCommand({
+            Bucket: env.S3_BUCKET,
+            Key: key,
+            ContentType: "image/webp",
+            Body: body,
+          }),
+        );
+      }
       await run(
-        form.get("kind") === "photo"
+        kind === "photo"
           ? s`update masters set photo=${key} where id=${mid}`
-          : s`insert into works(mid,key) values(${mid},${key})`,
+          : kind === "logo"
+            ? s`update branding set logo=${key}`
+            : s`insert into works(mid,key) values(${mid},${key})`,
       );
       return json();
     }
