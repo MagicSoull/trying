@@ -1,0 +1,88 @@
+import {drizzle} from 'drizzle-orm/node-postgres'
+import {Pool} from 'pg'
+import {sql as s,SQL} from 'drizzle-orm'
+import {createHash,randomBytes} from 'node:crypto'
+import {z} from 'zod'
+export const db=drizzle(new Pool({connectionString:process.env.DATABASE_URL,max:process.env.DATABASE_URL?.includes(':55491')?1:4,connectionTimeoutMillis:5000}))
+export type Run=<T extends Record<string,unknown>=Record<string,unknown>>(q:SQL)=>Promise<T[]>
+export function runner(client:Pick<typeof db,'execute'>):Run{return async <T extends Record<string,unknown>>(q:SQL)=>(await client.execute(q)).rows as T[]}
+export const run=runner(db)
+export const hash=(v:string)=>createHash('sha256').update(v).digest('hex')
+export const token=()=>randomBytes(32).toString('hex')
+export class Fault extends Error{constructor(message:string,public status=400){super(message)}}
+export function check(value:unknown,message='Нет доступа',status=403):asserts value{if(!value)throw new Fault(message,status)}
+export const zone=process.env.SALON_TZ||'Europe/Moscow'
+export type Actor={id:number,name:string,role:string,mid:number|null}
+export async function actor(q:Run,cookie:string){return (await q<Actor>(s`select u.id,u.name,role,m.id mid from sessions t join users u on t.uid=u.id left join masters m on m.uid=u.id and m.active where t.token=${hash(cookie)} and expires>now()`))[0]}
+export const staff=(u?:Actor)=>u?.role==='admin'||(u?.role==='master'&&!!u.mid)
+export function scope(u:Actor,mid:number){check(u.role==='admin'||(u.role==='master'&&u.mid===mid))}
+export const id=z.coerce.number().int().positive().max(2147483647)
+const name=z.string().trim().min(1).max(70)
+const day=z.iso.date()
+const minute=z.coerce.number().int().min(0).max(1439).multipleOf(15)
+export const slot=z.object({oid:id,date:day})
+export function available(oid:number,date:string){return s`with times as (
+select m.id mid,o.id oid,title,price,minutes,gap,x,
+(${date}::date+x*interval '1 minute') at time zone ${zone} t
+from offers o join masters m on o.mid=m.id cross join lateral generate_series(opens,closes-minutes-gap,15) x
+where o.id=${oid} and o.active and m.active and extract(isodow from ${date}::date)=any(days) and ${date}::date <= (now() at time zone ${zone})::date+90)
+select * from times where t>now() and not exists(select from visits v where v.mid=times.mid and v.status!='cancel' and v.start_at<t+(times.minutes+times.gap)*interval '1 minute' and v.end_at>t) order by x`}
+const when=slot.extend({x:minute,request:z.uuid(),guest:name.optional(),phone:z.string().regex(/^[+0-9 ()-]{6,24}$/).optional()})
+const alert=(mid:number,body:string)=>s`insert into alerts(mid,body) values(${mid},${body})`
+export async function mutate(q:Run,u:Actor,a:string,b:unknown){
+if(a==='book'||a==='move'){
+const p=when.parse(b)
+const [offer]=await q(s`select mid from offers where id=${p.oid} for share`)
+check(offer,'Услуга недоступна',409)
+const mid=Number(offer.mid)
+if(p.guest||a==='move')scope(u,mid)
+await q(s`select id from masters where id=${mid} for update`)
+if(a==='book'&&(await q(s`select id from visits where request=${p.request} and uid=${u.id}`)).length)return
+let old=0
+if(a==='move'){
+old=z.object({id}).parse(b).id
+check((await q(s`update visits set status='cancel' where id=${old} and mid=${mid} and oid=${p.oid} and status in ('new','confirmed') returning id`)).length,'Нельзя перенести',409)
+}
+const [t]=await q(s`select * from (${available(p.oid,p.date)}) slots where x=${p.x}`)
+check(t,'Время недоступно. Выберите другое окно',409)
+const start=new Date(String(t.t)).toISOString(), end=new Date(Date.parse(start)+(Number(t.minutes)+Number(t.gap))*60000).toISOString()
+if(old)await q(s`update visits set start_at=${start},end_at=${end},minutes=${t.minutes},status='confirmed' where id=${old}`)
+else{
+const uid=p.guest?(await q(s`insert into users(name,phone) values(${p.guest},${p.phone??null}) returning id`))[0].id:u.id
+await q(s`insert into visits(mid,uid,oid,title,price,minutes,start_at,end_at,request) values(${mid},${uid},${p.oid},${t.title},${t.price},${t.minutes},${start},${end},${p.request})`)}
+await q(alert(mid,`${old?'Перенос':'Новая запись'} · ${t.title} · ${p.date} ${clock(p.x)}`));return}
+check(staff(u))
+if(a==='status'){
+const p=z.object({id,status:z.enum(['confirmed','done','cancel'])}).parse(b)
+const [v]=await q(s`select mid,title,start_at from visits where id=${p.id} and status in ('new','confirmed','block') and (status!='block' or ${p.status}='cancel') for update`)
+check(v,'Запись недоступна',409);scope(u,Number(v.mid))
+await q(s`update visits set status=${p.status} where id=${p.id}`)
+await q(alert(Number(v.mid),`${p.status==='cancel'?'Отмена':p.status==='done'?'Завершено':'Подтверждено'} · ${v.title} · ${new Date(String(v.start_at)).toLocaleString('ru',{timeZone:zone})}`));return}
+if(a==='block'){
+const p=z.object({mid:id,date:day,x:minute,to:z.coerce.number().int().max(1440)}).parse(b)
+scope(u,p.mid);check(p.to>p.x,'Проверьте интервал',400)
+await q(s`insert into visits(mid,title,start_at,end_at,status) select ${p.mid},'Перерыв',(${p.date}::date+${p.x}*interval '1 min') at time zone ${zone},(${p.date}::date+${p.to}*interval '1 min') at time zone ${zone},'block'`);return}
+if(a==='read'){await q(s`insert into seen select ${u.id},id from alerts where ${u.role}='admin' or mid=${u.mid} on conflict do nothing`);return}
+if(a==='hours'){
+const p=z.object({mid:id,opens:minute,closes:z.coerce.number().int().max(1440),days:z.array(id.max(7)).max(7)}).parse(b)
+scope(u,p.mid);check(p.opens<p.closes,'Проверьте часы',400)
+await q(s`update masters set opens=${p.opens},closes=${p.closes},days=${'{'+p.days.join(',')+'}'}::int[] where id=${p.mid}`);return}
+check(u.role==='admin')
+if(a==='note'){const p=z.object({id,notes:z.string().max(1500)}).parse(b);await q(s`update users set notes=${p.notes} where id=${p.id}`);return}
+if(a==='master'){
+const p=z.object({id:id.optional(),name,bio:z.string().max(500),tg:z.string().regex(/^\d{1,20}$/).optional(),active:z.boolean().default(true)}).parse(b)
+if(p.id)await q(s`update masters set name=${p.name},bio=${p.bio},active=${p.active} where id=${p.id}`)
+else await q(s`insert into masters(name,bio) values(${p.name},${p.bio})`)
+if(p.tg&&p.id){
+const [user]=await q(s`update users set role='master' where tg=${p.tg} and role!='admin' returning id`)
+check(user,'Пользователь не найден',400)
+check((await q(s`update masters set uid=${user.id} where id=${p.id} returning id`)).length)}
+return}
+if(a==='offer'){
+const p=z.object({id:id.optional(),mid:id,title:name,price:z.coerce.number().int().min(0).max(1000000),minutes:id.max(720),gap:minute,active:z.boolean().default(true)}).parse(b)
+if(p.id)await q(s`update offers set title=${p.title},price=${p.price},minutes=${p.minutes},gap=${p.gap},active=${p.active} where id=${p.id} and mid=${p.mid}`)
+else await q(s`insert into offers(mid,title,price,minutes,gap) values(${p.mid},${p.title},${p.price},${p.minutes},${p.gap})`)
+return}
+if(a==='remove'){await q(s`delete from works where id=${id.parse(b)}`);return}
+throw new Fault('Неизвестная операция')}
+function clock(x:number){return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')}

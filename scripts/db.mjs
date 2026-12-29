@@ -1,0 +1,15 @@
+import pg from 'pg'
+import {readFileSync} from 'node:fs'
+if(!process.env.DATABASE_URL)throw Error('DATABASE_URL')
+const db=new pg.Client({connectionString:process.env.DATABASE_URL})
+await db.connect()
+try{
+await db.query('begin')
+await db.query(readFileSync('scripts/001.sql','utf8'))
+const [action,id]=process.argv.slice(2)
+if(action==='admin'){
+if(!/^\d+$/.test(id)||!(await db.query("update users set role='admin' where tg=$1 and role='client'",[id])).rowCount)throw Error('Сначала войдите через Telegram и проверьте ID')
+}
+if(action==='seed' && process.env.ALLOW_FIXTURES==='yes')await db.query(readFileSync('tests/seed.sql','utf8'))
+await db.query('commit')
+}finally{await db.end()}

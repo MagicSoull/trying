@@ -1,0 +1,12 @@
+create extension if not exists btree_gist;
+create table if not exists users(id serial primary key,tg text unique,name text not null,phone text,notes text default '',role text default 'client' check(role in ('client','master','admin')));
+create table if not exists tickets(token text primary key,browser text unique, tg text, name text, expires timestamptz not null);
+create table if not exists sessions(token text primary key,uid int references users,expires timestamptz not null);
+create table if not exists limits(k text primary key,n int,until_at timestamptz);
+create table if not exists masters(id serial primary key,uid int unique references users,name text not null,bio text,photo text,opens int default 600,closes int default 1200,days int[] default '{1,2,3,4,5,6}',active boolean default true);
+create table if not exists works(id serial primary key,mid int references masters,key text not null);
+create table if not exists offers(id serial primary key,mid int references masters,title text,price int,minutes int,gap int,active boolean default true);
+create table if not exists visits(id serial primary key,mid int not null references masters,uid int references users,oid int references offers,title text,price int,minutes int,start_at timestamptz not null,end_at timestamptz not null,status text default 'new' check(status in ('new','confirmed','done','cancel','block')),request uuid unique, check(end_at>start_at),exclude using gist(mid with =,tstzrange(start_at,end_at,'[)') with &&) where(status<>'cancel'));
+create index if not exists customer on visits(uid);
+create table if not exists alerts(id serial primary key,mid int references masters,body text,created timestamptz default now());
+create table if not exists seen(uid int references users,aid int references alerts,primary key(uid,aid));
