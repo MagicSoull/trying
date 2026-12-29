@@ -49,7 +49,7 @@ export default async function Page({ params }: Props) {
     s`select id,name,bio,photo,opens,closes,days,active,pause_start,pause_end from masters where active or ${!!full} order by id`,
   );
   const offers = await execute(
-    s`select o.* from offers o join masters m on m.id=o.mid where o.active and m.active or ${!!full} order by o.id`,
+    s`select o.* from offers o left join masters m on m.id=o.mid where o.active and m.active or ${!!full} order by o.id`,
   );
   const works = await execute(
     s`select w.* from works w left join masters m on m.id=w.mid where w.mid is null or m.active or ${!!full} order by w.id desc`,

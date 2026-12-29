@@ -19,7 +19,7 @@ export type Master = {
 export type Offer = {
   icon?: import("../icons").IconKey | null;
   id: number;
-  mid: number;
+  mid: number | null;
   title: string;
   minutes: number;
   price: number;
@@ -27,6 +27,7 @@ export type Offer = {
   active: boolean;
 };
 export type Visit = Offer & {
+  master_name?: string | null;
   oid: number;
   uid: number;
   name: string;
@@ -314,7 +315,9 @@ export function Booking({ d, move }: { d: Data; move?: Visit }) {
           >
             <option value={0}>Выберите услугу</option>
             {d.offers
-              .filter((o) => o.active && (!mid || o.mid === mid))
+              .filter(
+                (o) => o.active && o.mid !== null && (!mid || o.mid === mid),
+              )
               .map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.title} · {price(o.price)}{" "}

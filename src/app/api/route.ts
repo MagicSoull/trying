@@ -17,9 +17,13 @@ import {
   id,
 } from "../../db";
 import sharp from "sharp";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  PutObjectCommand,
+  DeleteObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 const env = process.env;
 const opts = {
   httpOnly: true,
@@ -256,28 +260,59 @@ export async function POST(req: NextRequest) {
       check(u, "Войдите снова", 401);
       return mutate(q, u, a, b);
     });
-    if (notice && env.BOT_TOKEN)
+    const deliveries =
+      notice && "notices" in notice
+        ? (notice.notices ?? [])
+        : notice && "notice" in notice
+          ? [notice]
+          : [];
+    const cleanup = notice && "cleanup" in notice ? (notice.cleanup ?? []) : [];
+    if (deliveries.length || cleanup.length)
       after(async () => {
-        const recipients = await run(
-          s`select distinct u.tg,m.name,a.body,u.id=${notice.client} as customer from alerts a join masters m on m.id=a.mid cross join users u where a.id=${notice.notice} and ((u.role='admin' and ${notice.toAdmins}) or (u.id=${notice.client} and ${notice.toClient})) and u.tg is not null`,
-        );
-        await Promise.all(
-          recipients.map(async (r) => {
-            const details = String(r.body).split(" · ").slice(1).join(" · ");
-            try {
-              await telegram("sendMessage", {
-                chat_id: r.tg,
-                text:
-                  "Лазурь · " +
-                  r.name +
-                  "\n" +
-                  (r.customer ? notice.action + "\n" + details : r.body),
-              });
-            } catch {
-              console.warn("Telegram delivery failed", notice.notice);
-            }
-          }),
-        );
+        for (const key of cleanup) {
+          if (!/^[a-f0-9]{64}\.webp$/.test(key)) continue;
+          try {
+            if (env.LOCAL_MEDIA_DIR)
+              await unlink(join(env.LOCAL_MEDIA_DIR, key));
+            else if (env.S3_BUCKET)
+              await new S3Client({
+                endpoint: env.S3_ENDPOINT,
+                region: env.AWS_REGION || "auto",
+                forcePathStyle: true,
+              }).send(
+                new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }),
+              );
+          } catch {
+            console.warn("Media cleanup failed");
+          }
+        }
+        if (!env.BOT_TOKEN) return;
+        for (const item of deliveries) {
+          const masterName = "masterName" in item ? item.masterName : "";
+          const recipients = await run(
+            s`select distinct u.tg,coalesce(m.name,${masterName}) name,a.body,u.id=${item.client} as customer from alerts a left join masters m on m.id=a.mid cross join users u where a.id=${item.notice} and ((u.role='admin' and ${item.toAdmins}) or (u.id=${item.client} and ${item.toClient})) and u.tg is not null`,
+          );
+          await Promise.all(
+            recipients.map(async (r) => {
+              try {
+                await telegram("sendMessage", {
+                  chat_id: r.tg,
+                  text:
+                    "Лазурь · " +
+                    r.name +
+                    "\n" +
+                    (r.customer
+                      ? item.action +
+                        "\n" +
+                        String(r.body).split(" · ").slice(1).join(" · ")
+                      : r.body),
+                });
+              } catch {
+                console.warn("Telegram delivery failed", item.notice);
+              }
+            }),
+          );
+        }
       });
     return json();
   } catch (e) {

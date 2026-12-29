@@ -556,7 +556,7 @@ export default function Desk({ data: d }: { data: Data }) {
                 </summary>
                 <form
                   className="row"
-                  onSubmit={submit("master", { id: m?.id })}
+                  onSubmit={submit("master", { id: m?.id, active: true })}
                 >
                   <input
                     name="name"
@@ -572,14 +572,6 @@ export default function Desk({ data: d }: { data: Data }) {
                   {m && (
                     <>
                       <input name="tg" placeholder="Новый Telegram ID" />
-                      <label>
-                        Скрыть
-                        <input
-                          name="hidden"
-                          type="checkbox"
-                          defaultChecked={!m.active}
-                        />
-                      </label>
                     </>
                   )}
                   {save}
@@ -610,11 +602,38 @@ export default function Desk({ data: d }: { data: Data }) {
                     />
                   </>
                 )}
+                {m && (
+                  <div className="stack">
+                    <button
+                      className="danger"
+                      disabled={busy || d.offers.some((o) => o.mid === m.id)}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Удалить мастера, его профиль и портфолио? Будущие записи будут отменены, клиентам придёт уведомление.",
+                          )
+                        )
+                          send("deleteMaster", m.id);
+                      }}
+                    >
+                      Удалить мастера
+                    </button>
+                    {d.offers.some((o) => o.mid === m.id) && (
+                      <p>Сначала отвяжите все услуги в разделе «Услуги».</p>
+                    )}
+                  </div>
+                )}
               </details>
             </article>
           ))}
         {tab === 5 && (
           <div className="row">
+            <button
+              className={filter === 0 ? "btn" : "btn soft"}
+              onClick={() => pick(0)}
+            >
+              Без мастера
+            </button>
             {team.map((m) => (
               <button
                 key={m.id}
@@ -627,10 +646,21 @@ export default function Desk({ data: d }: { data: Data }) {
           </div>
         )}
         {tab === 5 &&
-          filter &&
+          !!filter &&
           [...d.offers.filter((o) => o.mid === filter), null].map((o) => (
             <article key={o?.id || -filter}>
               <h3>{o ? o.title : "Добавить услугу"}</h3>
+              {o && (
+                <button
+                  className="danger"
+                  onClick={() => {
+                    if (confirm("Отвязать услугу от мастера?"))
+                      send("detachOffer", { id: o.id });
+                  }}
+                >
+                  Отвязать от мастера
+                </button>
+              )}
               <form
                 className="editCard"
                 onSubmit={submit("offer", o ? { id: o.id, mid: o.mid } : {})}
@@ -798,6 +828,40 @@ export default function Desk({ data: d }: { data: Data }) {
             />
           </article>
         )}
+        {tab === 5 &&
+          filter === 0 &&
+          d.offers
+            .filter((o) => o.mid === null)
+            .map((o) => (
+              <article key={o.id} className="stack">
+                <h3>{o.title}</h3>
+                <form
+                  className="row"
+                  onSubmit={submit("assignOffer", { id: o.id })}
+                >
+                  <select name="mid" required defaultValue="">
+                    <option value="" disabled>
+                      Выберите мастера
+                    </option>
+                    {team.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                  {save}
+                </form>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    if (confirm("Удалить услугу?"))
+                      send("deleteOffer", { id: o.id });
+                  }}
+                >
+                  Удалить услугу
+                </button>
+              </article>
+            ))}
         {tab === 7 && u.admin && (
           <div className="grid2">
             <article>

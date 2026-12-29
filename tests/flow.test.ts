@@ -41,6 +41,7 @@ test("Вход, расписание, права и запись", async (t) => 
     "scripts/004.sql",
     "scripts/005.sql",
     "scripts/006.sql",
+    "scripts/007.sql",
     "tests/seed.sql",
   ])
     await db.exec(readFileSync(f, "utf8"));
@@ -324,6 +325,61 @@ test("Вход, расписание, права и запись", async (t) => 
     [hash(key)],
   );
   assert.equal((await finish()).ok, false);
+  assert.equal((await post("deleteMaster", 1)).status, 403);
+  assert.equal((await post("deleteMaster", 1, admin)).status, 409);
+  await post(
+    "master",
+    { name: "Удаляемый мастер", bio: "", active: true },
+    admin,
+  );
+  const mid = (
+    await db.query<{ id: number }>(
+      "select id from masters where name='Удаляемый мастер'",
+    )
+  ).rows[0].id;
+  await post(
+    "offer",
+    { mid, title: "Услуга мастера", price: 100, minutes: 60, gap: 0 },
+    admin,
+  );
+  const oid = (
+    await db.query<{ id: number }>("select id from offers where mid=$1", [mid])
+  ).rows[0].id;
+  await db.query("insert into works(mid,key) values($1,'/studio0.webp')", [
+    mid,
+  ]);
+  await db.query(
+    "insert into visits(mid,master_name,uid,oid,title,price,minutes,start_at,end_at) values($1,'Удаляемый мастер',1,$2,'Услуга мастера',100,60,now()+interval '2 days',now()+interval '2 days 1 hour')",
+    [mid, oid],
+  );
+  assert.equal((await post("deleteMaster", mid, admin)).status, 409);
+  assert.equal((await post("detachOffer", { id: oid }, admin)).status, 200);
+  assert.equal(
+    (await post("assignOffer", { id: oid, mid }, admin)).status,
+    200,
+  );
+  await post("detachOffer", { id: oid }, admin);
+  assert.equal((await post("deleteMaster", mid, admin)).status, 200);
+  assert.equal(
+    (await db.query("select * from masters where id=$1", [mid])).rows.length,
+    0,
+  );
+  assert.equal(
+    (await db.query("select * from works where mid=$1", [mid])).rows.length,
+    0,
+  );
+  const archived = (
+    await db.query<{ mid: number | null; status: string; master_name: string }>(
+      "select mid,status,master_name from visits where oid=$1",
+      [oid],
+    )
+  ).rows[0];
+  assert.deepEqual(archived, {
+    mid: null,
+    status: "cancel",
+    master_name: "Удаляемый мастер",
+  });
+  assert.equal((await post("deleteOffer", { id: oid }, admin)).status, 200);
   if (process.env.UI_CHECK) {
     const browser = await chromium.launch({ channel: "chrome" });
     try {

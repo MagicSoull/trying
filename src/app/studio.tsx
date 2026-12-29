@@ -351,8 +351,10 @@ export default function Studio({ data: d }: { data: Data }) {
                     </button>
                     <h3>{v.title}</h3>
                     <p>
-                      {d.masters.find((m) => m.id === v.mid)?.name} ·{" "}
-                      {v.minutes} мин · {price(v.price)}
+                      {d.masters.find((m) => m.id === v.mid)?.name ||
+                        v.master_name ||
+                        "Мастер"}{" "}
+                      · {v.minutes} мин · {price(v.price)}
                     </p>
                     {selected === v.id && (
                       <div className="stack">

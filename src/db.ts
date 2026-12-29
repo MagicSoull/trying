@@ -62,7 +62,7 @@ const minute = z.coerce.number().int().min(0).max(1439).multipleOf(15);
 export const slot = z.object({ oid: id, date: day });
 export function available(oid: number, date: string, ignore = 0) {
   return s`with times as (
-select m.id mid,o.id oid,title,price,minutes,gap,x,
+select m.id mid,m.name master_name,o.id oid,title,price,minutes,gap,x,
 (${date}::date+x*interval '1 minute') at time zone ${zone} t
 from offers o join masters m on o.mid=m.id left join shifts h on h.mid=m.id and h.day=${date}::date cross join policy p cross join lateral generate_series(coalesce(h.opens,m.opens),coalesce(h.closes,m.closes)-minutes-gap,15) x
 where o.id=${oid} and o.active and m.active and (m.pause_start is null or x>=m.pause_end or x+minutes+gap<=m.pause_start) and coalesce(not h.offday,extract(isodow from ${date}::date)=any(days)) and ${date}::date <= (now() at time zone ${zone})::date+p.horizon and (p.from_day is null or ${date}::date>=p.from_day) and (p.to_day is null or ${date}::date<=p.to_day))
@@ -85,7 +85,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     const [offer] = await q(
       s`select mid from offers where id=${p.oid} for share`,
     );
-    check(offer, "Услуга недоступна", 409);
+    check(offer?.mid, "Услуга недоступна", 409);
     const mid = Number(offer.mid);
     if (p.guest) scope(u, mid);
     await q(s`select id from masters where id=${mid} for update`);
@@ -142,7 +142,7 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
           : u.id,
       );
       await q(
-        s`insert into visits(mid,uid,oid,title,price,minutes,start_at,end_at,request) values(${mid},${client},${p.oid},${t.title},${t.price},${t.minutes},${start},${end},${p.request})`,
+        s`insert into visits(mid,master_name,uid,oid,title,price,minutes,start_at,end_at,request) values(${mid},${t.master_name},${client},${p.oid},${t.title},${t.price},${t.minutes},${start},${end},${p.request})`,
       );
     }
     const notice = (
@@ -290,6 +290,75 @@ export async function mutate(q: Run, u: Actor, a: string, b: unknown) {
     return;
   }
   check(u.role === "admin");
+  if (a === "deleteMaster") {
+    const mid = id.parse(b);
+    const [master] = await q(
+      s`select id,uid,name,photo from masters where id=${mid} for update`,
+    );
+    check(master, "Мастер не найден", 404);
+    check(
+      !(await q(s`select id from offers where mid=${mid} limit 1`)).length,
+      "Сначала отвяжите все услуги от мастера",
+      409,
+    );
+    const works = await q(s`delete from works where mid=${mid} returning key`);
+    const canceled = await q(
+      s`update visits set status='cancel' where mid=${mid} and status in ('new','confirmed') and start_at>now() and uid is not null returning uid,title,start_at`,
+    );
+    const notices = [];
+    for (const v of canceled) {
+      const [a] = await q(
+        alert(
+          mid,
+          `Отмена · ${v.title} · ${new Date(String(v.start_at)).toLocaleString("ru", { timeZone: zone })}`,
+        ),
+      );
+      notices.push({
+        notice: Number(a.id),
+        client: Number(v.uid),
+        toAdmins: false,
+        toClient: true,
+        action: "Студия отменила вашу запись",
+        masterName: String(master.name),
+      });
+    }
+    await q(
+      s`update users set role='client' where id=${master.uid} and role='master'`,
+    );
+    await q(s`delete from shifts where mid=${mid}`);
+    await q(s`delete from masters where id=${mid}`);
+    return {
+      cleanup: [
+        ...works.map((w) => String(w.key)),
+        ...(master.photo ? [String(master.photo)] : []),
+      ],
+      notices,
+    };
+  }
+  if (a === "detachOffer" || a === "assignOffer" || a === "deleteOffer") {
+    const p = z.object({ id, mid: id.optional() }).parse(b);
+    const [offer] = await q(
+      s`select id,mid from offers where id=${p.id} for update`,
+    );
+    check(offer, "Услуга не найдена", 404);
+    if (a === "detachOffer") {
+      await q(s`update offers set mid=null where id=${p.id}`);
+    } else {
+      check(offer.mid == null, "Сначала отвяжите услугу", 409);
+      if (a === "deleteOffer") await q(s`delete from offers where id=${p.id}`);
+      else {
+        check(
+          p.mid &&
+            (await q(s`select id from masters where id=${p.mid} for update`))
+              .length,
+          "Мастер не найден",
+          404,
+        );
+        await q(s`update offers set mid=${p.mid} where id=${p.id}`);
+      }
+    }
+    return;
+  }
   if (a === "resetHero") {
     await q(s`update branding set hero_image=null`);
     return;
