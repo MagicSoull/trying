@@ -864,6 +864,10 @@ article.professional {
   }
 }
 @media (max-width: 560px) {
+  .masterActions .btn {
+    width: 100%;
+    padding-inline: 10px;
+  }
   .visitTabs button {
     font-size: 12px;
     padding: 10px 4px;

@@ -13,6 +13,7 @@ import {
   MapPin,
   Clock3,
   Link2,
+  Send,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -262,13 +263,20 @@ export default function Studio({ data: d }: { data: Data }) {
                           <span key={o.id}>{o.title}</span>
                         ))}
                     </div>
-                    {one ? (
-                      <Book href={"/booking?m=" + m.id} />
-                    ) : (
-                      <Link className="textlink blue" href={"/masters/" + m.id}>
-                        {singleMaster ? "Узнать обо мне" : "О мастере"} <ArrowUpRight size={18} />
-                      </Link>
-                    )}
+                    <div className="row masterActions">
+                      {one ? (
+                        <Book href={"/booking?m=" + m.id} />
+                      ) : (
+                        <Link className="textlink blue" href={"/masters/" + m.id}>
+                          {singleMaster ? "Узнать обо мне" : "О мастере"} <ArrowUpRight size={18} />
+                        </Link>
+                      )}
+                      {singleMaster?.id === m.id && d.bookingContact && (
+                        <a className="btn soft" href={d.bookingContact} target="_blank" rel="noopener noreferrer">
+                          <Send size={18} aria-hidden="true" /> Написать в Telegram
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </article>
               ))}
